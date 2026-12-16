@@ -1,7 +1,24 @@
 // Edge Function fitchef-generate-recipes (Deno). Lê e grava com o JWT do usuário (RLS).
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
-import { callLlm, loadLlmConfig } from '../_shared/llm-client.ts';
+import { callLlm } from '../_shared/llm-client.ts';
+import { resolveLlmConfig, type LlmSettingsRow } from '../_shared/llm-settings.ts';
 import { createHandler, type HandlerDeps, type PantryRow, type ProfileData } from './handler.ts';
+
+// Só o service_role lê llm_settings (a chave editada pelo administrador).
+const service = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+/** Configuração do banco, se houver; senão os segredos da função. */
+async function currentLlmConfig() {
+  const { data, error } = await service
+    .from('llm_settings')
+    .select('api_key, api_url, model, fallback_models')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error) console.error(`[llm] falha ao ler llm_settings, usando segredos: ${error.message}`);
+  return resolveLlmConfig(error ? null : ((data as LlmSettingsRow | null) ?? null), Deno.env);
+}
 
 function userClient(req: Request): SupabaseClient {
   return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
@@ -56,7 +73,7 @@ const deps: HandlerDeps = {
     return (data ?? []).map((r) => ({ ...r, quantity: Number(r.quantity) })) as PantryRow[];
   },
 
-  callLlm: (prompt) => callLlm(prompt, loadLlmConfig()),
+  callLlm: async (prompt) => callLlm(prompt, await currentLlmConfig()),
 
   async saveRecipes(req, userId, mealType, recipes) {
     const rows = recipes.map((r) => ({
