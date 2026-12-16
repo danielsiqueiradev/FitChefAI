@@ -1,11 +1,12 @@
 import { Link, type Href } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import type { AuthResult } from '../services/auth';
 
 type Props = {
   title: string;
   submitLabel: string;
-  onSubmit: (email: string, password: string) => Promise<string | null>;
+  onSubmit: (email: string, password: string) => Promise<AuthResult>;
   altText: string;
   altHref: Href;
   altLabel: string;
@@ -25,6 +26,7 @@ export function AuthForm({
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function handleSubmit() {
@@ -38,9 +40,20 @@ export function AuthForm({
     }
     setBusy(true);
     setError(null);
-    const message = await onSubmit(email, password);
+    setNotice(null);
+    let result: AuthResult;
+    try {
+      result = await onSubmit(email, password);
+    } catch {
+      result = { error: 'Não foi possível conectar. Verifique sua internet e tente de novo.' };
+    }
     setBusy(false);
-    if (message) setError(message);
+    if (result && 'error' in result) setError(result.error);
+    if (result && 'notice' in result) {
+      setNotice(result.notice);
+      setPassword('');
+      setConfirm('');
+    }
   }
 
   return (
@@ -74,6 +87,11 @@ export function AuthForm({
         />
       )}
       {error && <Text className="mb-3 text-red-600">{error}</Text>}
+      {notice && (
+        <View className="mb-3 rounded-lg border border-green-300 bg-green-50 p-3">
+          <Text className="text-green-800">{notice}</Text>
+        </View>
+      )}
       <Pressable
         className="items-center rounded-lg bg-green-600 py-3"
         disabled={busy}

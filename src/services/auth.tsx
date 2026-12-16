@@ -32,14 +32,52 @@ export function useSession(): AuthContextValue {
   return useContext(AuthContext);
 }
 
-export async function signIn(email: string, password: string): Promise<string | null> {
-  const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-  return error ? error.message : null;
+/** Resultado de login/cadastro: erro, aviso de sucesso, ou nada (sessão aberta). */
+export type AuthResult = { error: string } | { notice: string } | null;
+
+const ERROR_MESSAGES: [RegExp, string][] = [
+  [/invalid login credentials/i, 'E-mail ou senha incorretos.'],
+  [/email not confirmed/i, 'Confirme seu e-mail antes de entrar. Verifique sua caixa de entrada e o spam.'],
+  [/user already registered/i, 'Este e-mail já está cadastrado. Faça login.'],
+  [/password should be at least (\d+)/i, 'A senha precisa ter pelo menos $1 caracteres.'],
+  [/unable to validate email|invalid email|email address .* is invalid/i, 'E-mail inválido.'],
+  [/rate limit|too many requests|security purposes/i, 'Muitas tentativas. Aguarde alguns minutos e tente de novo.'],
+];
+
+export function translateAuthError(message: string): string {
+  for (const [pattern, text] of ERROR_MESSAGES) {
+    const m = pattern.exec(message);
+    if (m) return text.replace('$1', m[1] ?? '');
+  }
+  return message;
 }
 
-export async function signUp(email: string, password: string): Promise<string | null> {
-  const { error } = await supabase.auth.signUp({ email: email.trim(), password });
-  return error ? error.message : null;
+export async function signIn(email: string, password: string): Promise<AuthResult> {
+  const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+  return error ? { error: translateAuthError(error.message) } : null;
+}
+
+export async function signUp(email: string, password: string): Promise<AuthResult> {
+  const address = email.trim();
+  // No navegador, o link de confirmação volta para o próprio site (Vercel ou localhost).
+  const emailRedirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
+  const { data, error } = await supabase.auth.signUp({
+    email: address,
+    password,
+    options: { emailRedirectTo },
+  });
+  if (error) return { error: translateAuthError(error.message) };
+  // Com confirmação de e-mail ativa, o Supabase devolve um usuário sem identidades
+  // quando o e-mail já existe, e não envia novo e-mail.
+  if (data.user && data.user.identities?.length === 0) {
+    return { error: 'Este e-mail já está cadastrado. Faça login.' };
+  }
+  if (!data.session) {
+    return {
+      notice: `Cadastro realizado! Enviamos um link de confirmação para ${address}. Abra o e-mail (confira também o spam) e depois faça login.`,
+    };
+  }
+  return null;
 }
 
 export async function signOut(): Promise<void> {
