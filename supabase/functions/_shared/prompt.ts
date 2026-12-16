@@ -1,0 +1,100 @@
+// Lógica pura (sem I/O) compatível com Deno e Vitest.
+import type { Unit } from './recipe-schema.ts';
+
+export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+
+export interface PromptPantryItem {
+  id: string;
+  name: string;
+  quantity: number;
+  unit: Unit;
+  expires_at: string | null;
+}
+
+export interface PromptMacroTargets {
+  daily_kcal_target: number;
+  protein_target_g: number;
+  carbs_target_g: number;
+  fat_target_g: number;
+}
+
+export interface PromptContext {
+  pantry: PromptPantryItem[];
+  restrictions: string[];
+  macros: PromptMacroTargets;
+  mealType: MealType | string;
+  almostMode: boolean;
+  /** Data de referência para Near_Expiry_Items (injetada para manter a função pura). */
+  today: Date;
+}
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const NEAR_EXPIRY_DAYS = 3;
+
+function toDay(value: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (m) return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / MS_PER_DAY;
+  const p = Date.parse(value);
+  return Number.isNaN(p) ? NaN : Math.floor(p / MS_PER_DAY);
+}
+
+/** Validade em até 3 dias ou já vencida. */
+export function isNearExpiryItem(expiresAt: string | null, today: Date): boolean {
+  if (expiresAt == null) return false;
+  const d = toDay(expiresAt);
+  if (Number.isNaN(d)) return false;
+  const t = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / MS_PER_DAY;
+  return d - t <= NEAR_EXPIRY_DAYS;
+}
+
+function formatItem(i: PromptPantryItem): string {
+  return `- id: ${i.id} | ${i.name} | ${i.quantity} ${i.unit} | validade: ${i.expires_at ?? 'sem validade'}`;
+}
+
+export function buildPrompt(ctx: PromptContext): { system: string; user: string } {
+  const nearExpiry = ctx.pantry.filter((i) => isNearExpiryItem(i.expires_at, ctx.today));
+
+  const rules: string[] = [
+    'Você é um chef e nutricionista. Gere receitas em português do Brasil e responda somente com JSON no formato do schema fornecido.',
+    'Use apenas ingredientes da despensa informada, mais os itens básicos: água, sal, pimenta e azeite/óleo.',
+    'Em cada ingrediente da despensa, use o "pantry_item_id" exato da lista, a mesma unidade e quantidade menor ou igual à disponível.',
+    'Preencha "macros" (kcal, protein_g, carbs_g, fat_g) de cada receita.',
+    'Nunca use ingredientes que correspondam às restrições do usuário.',
+  ];
+  if (nearExpiry.length > 0) {
+    rules.push(
+      'Priorize os itens próximos do vencimento e preencha "priority_reason" de cada receita com o motivo da priorização (cite os itens usados).',
+    );
+  } else {
+    rules.push('Não há itens próximos do vencimento; preencha "priority_reason" com uma justificativa curta.');
+  }
+  if (ctx.almostMode) {
+    rules.push(
+      'Modo "faltou só um item": pelo menos 80% dos ingredientes não básicos devem estar em estoque (in_stock true). Ingredientes que faltam devem ter in_stock false e pantry_item_id null.',
+    );
+  } else {
+    rules.push('Todos os ingredientes devem estar em estoque: in_stock true, exceto itens básicos.');
+  }
+
+  const m = ctx.macros;
+  const user = [
+    `Tipo de refeição: ${ctx.mealType}`,
+    `Modo "faltou só um item": ${ctx.almostMode ? 'ativado (80%)' : 'desativado'}`,
+    '',
+    'Itens da despensa:',
+    ctx.pantry.length > 0 ? ctx.pantry.map(formatItem).join('\n') : '(vazia)',
+    '',
+    'Itens próximos do vencimento (priorizar):',
+    nearExpiry.length > 0 ? nearExpiry.map(formatItem).join('\n') : '(nenhum)',
+    '',
+    `Restrições: ${ctx.restrictions.length > 0 ? ctx.restrictions.join(', ') : '(nenhuma)'}`,
+    '',
+    'Metas diárias de macros:',
+    `- kcal: ${m.daily_kcal_target}`,
+    `- proteína: ${m.protein_target_g} g`,
+    `- carboidratos: ${m.carbs_target_g} g`,
+    `- gordura: ${m.fat_target_g} g`,
+  ].join('\n');
+
+  return { system: rules.join('\n'), user };
+}

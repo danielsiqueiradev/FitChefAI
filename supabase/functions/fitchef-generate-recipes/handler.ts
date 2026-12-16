@@ -1,0 +1,166 @@
+// Handler da Edge Function com dependências injetáveis (sem imports de Deno/supabase-js).
+// Requirements: 2.4, 3.1, 3.9, 3.10, 6.3
+import { filterRecipes } from '../_shared/recipe-filter.ts';
+import { parseRecipes } from '../_shared/recipe-schema.ts';
+import type { Recipe, Unit } from '../_shared/recipe-schema.ts';
+import { buildPrompt } from '../_shared/prompt.ts';
+import type { PromptMacroTargets, PromptPantryItem } from '../_shared/prompt.ts';
+
+export const MEAL_TYPES = ['café da manhã', 'almoço', 'lanche', 'jantar', 'pré-treino', 'pós-treino'] as const;
+export type DbMealType = (typeof MEAL_TYPES)[number];
+
+export interface GenerateRequest {
+  meal_type: DbMealType;
+  almost_mode?: boolean;
+}
+
+export type SavedRecipe = Recipe & { id: string; meal_type: DbMealType };
+
+export interface GenerateResponse {
+  recipes: SavedRecipe[];
+  reason?: 'empty_pantry';
+}
+
+export type ErrorCode = 'unauthorized' | 'invalid_llm_output' | 'llm_unavailable' | 'invalid_request' | 'internal_error';
+export interface ErrorResponse {
+  error: { code: ErrorCode; message: string };
+}
+
+export interface ProfileData {
+  macros: PromptMacroTargets;
+  restrictions: string[];
+}
+
+export interface PantryRow {
+  id: string;
+  name: string;
+  quantity: number;
+  unit: Unit;
+  expires_at: string | null;
+}
+
+/** Todas as operações de dados usam o contexto do usuário autenticado (JWT + RLS). */
+export interface HandlerDeps {
+  /** Devolve o id do usuário autenticado pelo JWT da requisição, ou null. */
+  authenticate(req: Request): Promise<{ id: string } | null>;
+  loadProfile(req: Request, userId: string): Promise<ProfileData | null>;
+  /** Active_Pantry_Items: quantity > 0 e archived_at nulo. */
+  loadActivePantry(req: Request, userId: string): Promise<PantryRow[]>;
+  /** Chama o LLM e devolve o valor bruto de `recipes`. Lança erro com `code`. */
+  callLlm(prompt: { system: string; user: string }): Promise<unknown>;
+  /** Grava as Recipes e devolve os ids, na mesma ordem. */
+  saveRecipes(req: Request, userId: string, mealType: DbMealType, recipes: Recipe[]): Promise<string[]>;
+  now(): Date;
+}
+
+export const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+function json(status: number, body: GenerateResponse | ErrorResponse): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+  });
+}
+
+function err(status: number, code: ErrorCode, message: string): Response {
+  return json(status, { error: { code, message } });
+}
+
+export function validateGenerateRequest(
+  body: unknown,
+): { ok: true; value: Required<GenerateRequest> } | { ok: false; error: string } {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    return { ok: false, error: 'corpo deve ser um objeto JSON' };
+  }
+  const b = body as Record<string, unknown>;
+  if (typeof b.meal_type !== 'string' || !(MEAL_TYPES as readonly string[]).includes(b.meal_type)) {
+    return { ok: false, error: `meal_type deve ser um de: ${MEAL_TYPES.join(', ')}` };
+  }
+  if (b.almost_mode !== undefined && typeof b.almost_mode !== 'boolean') {
+    return { ok: false, error: 'almost_mode deve ser boolean' };
+  }
+  return { ok: true, value: { meal_type: b.meal_type as DbMealType, almost_mode: b.almost_mode === true } };
+}
+
+const EMPTY_MACROS: PromptMacroTargets = {
+  daily_kcal_target: 0,
+  protein_target_g: 0,
+  carbs_target_g: 0,
+  fat_target_g: 0,
+};
+
+export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Response> {
+  return async (req) => {
+    if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
+    if (req.method !== 'POST') return err(405, 'invalid_request', 'Use POST');
+
+    let user: { id: string } | null;
+    try {
+      user = await deps.authenticate(req);
+    } catch {
+      user = null;
+    }
+    if (!user) return err(401, 'unauthorized', 'Usuário não autenticado');
+
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return err(400, 'invalid_request', 'Corpo da requisição não é JSON válido');
+    }
+    const parsedReq = validateGenerateRequest(body);
+    if (!parsedReq.ok) return err(400, 'invalid_request', parsedReq.error);
+    const { meal_type: mealType, almost_mode: almostMode } = parsedReq.value;
+
+    let profile: ProfileData | null;
+    let pantry: PantryRow[];
+    try {
+      profile = await deps.loadProfile(req, user.id);
+      pantry = await deps.loadActivePantry(req, user.id);
+    } catch (e) {
+      return err(500, 'internal_error', `Falha ao carregar dados: ${(e as Error).message}`);
+    }
+
+    if (pantry.length === 0) return json(200, { recipes: [], reason: 'empty_pantry' });
+
+    const restrictions = profile?.restrictions ?? [];
+    const promptPantry: PromptPantryItem[] = pantry.map((p) => ({ ...p }));
+    const prompt = buildPrompt({
+      pantry: promptPantry,
+      restrictions,
+      macros: profile?.macros ?? EMPTY_MACROS,
+      mealType,
+      almostMode,
+      today: deps.now(),
+    });
+
+    let raw: unknown;
+    try {
+      raw = await deps.callLlm(prompt);
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === 'invalid_llm_output') return err(502, 'invalid_llm_output', 'O LLM retornou uma resposta inválida');
+      return err(503, 'llm_unavailable', 'O LLM está indisponível. Tente novamente');
+    }
+
+    const parsed = parseRecipes(raw);
+    if (!parsed.ok) return err(502, 'invalid_llm_output', 'O LLM retornou JSON fora do schema de Recipe');
+
+    const accepted = filterRecipes(parsed.value, { pantry, restrictions, almostMode });
+    if (accepted.length === 0) return json(200, { recipes: [] });
+
+    let ids: string[];
+    try {
+      ids = await deps.saveRecipes(req, user.id, mealType, accepted);
+    } catch (e) {
+      return err(500, 'internal_error', `Falha ao salvar receitas: ${(e as Error).message}`);
+    }
+    if (ids.length !== accepted.length) return err(500, 'internal_error', 'Falha ao salvar receitas');
+
+    return json(200, { recipes: accepted.map((r, i) => ({ ...r, id: ids[i], meal_type: mealType })) });
+  };
+}

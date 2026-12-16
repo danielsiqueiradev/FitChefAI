@@ -1,0 +1,346 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Configurar o projeto e as ferramentas": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452340899
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452351644
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453092728
+      }
+    ],
+    "2.1 Escrever a migração das tabelas e da RLS": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452342453
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453097165
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453219761
+      }
+    ],
+    "2.2 Escrever a função `consume_recipe`": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452342604
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453225740
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453305533
+      }
+    ],
+    "3.1 Criar tipos e validações de despensa e perfil": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452342751
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453099124
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453219239
+      }
+    ],
+    "3.4 Implementar `sortPantry` e `isNearExpiry`": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452342835
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453227435
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453306097
+      }
+    ],
+    "4. Checkpoint - banco e domínio": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452342931
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453396924
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453600707
+      }
+    ],
+    "5.1 Definir tipos de `Recipe` e implementar `parseRecipes`": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452343036
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453100959
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453218608
+      }
+    ],
+    "5.3 Implementar `filterRecipes`": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452343144
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453229937
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453307072
+      }
+    ],
+    "5.7 Implementar `computeConsumption` como modelo de referência": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452343226
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453231595
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453307335
+      }
+    ],
+    "6.1 Implementar `buildPrompt` e o cliente do LLM": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452343311
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453318962
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453391900
+      }
+    ],
+    "6.2 Implementar o handler da função": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452343424
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453400953
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453601080
+      }
+    ],
+    "7. Checkpoint - backend de receitas": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452343525
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453605017
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453716468
+      }
+    ],
+    "8.1 Configurar cliente Supabase e autenticação": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452343608
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453607136
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453716781
+      }
+    ],
+    "8.2 Implementar serviço e telas de despensa": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452343691
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453721963
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453797368
+      }
+    ],
+    "8.3 Implementar serviço e tela de perfil nutricional": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452343824
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453724674
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453798040
+      }
+    ],
+    "8.4 Implementar a tela de geração de receitas": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452343906
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453727684
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453798710
+      }
+    ],
+    "8.5 Implementar o botão \"Fiz essa receita\" e o resumo de consumo": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452343983
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453803805
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453862061
+      }
+    ],
+    "9. Checkpoint final": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797452344065
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453866423
+      },
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453901744
+      }
+    ],
+    "2. Criar o banco de dados e a função de consumo": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453305667
+      }
+    ],
+    "3. Implementar a lógica de domínio do app": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453306216
+      }
+    ],
+    "5. Implementar a lógica compartilhada de receitas": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453307422
+      }
+    ],
+    "6. Implementar a Edge Function `fitchef-generate-recipes`": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453601202
+      }
+    ],
+    "8. Implementar os serviços e as telas do app": [
+      {
+        "executionId": "bbcc69f1-7b6c-4468-8d90-59b8463f4267",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797453862168
+      }
+    ]
+  }
+}

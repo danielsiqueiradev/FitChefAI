@@ -1,0 +1,150 @@
+# Implementation Plan
+
+- [x] 1. Configurar o projeto e as ferramentas
+  - Criar o app Expo com TypeScript, Expo Router e NativeWind
+  - Inicializar o Supabase local (`supabase init`) com as pastas `supabase/migrations` e `supabase/functions`
+  - Configurar Vitest e fast-check, com script de teste de execução única
+  - Criar as pastas `src/domain`, `src/services` e `supabase/functions/_shared`
+  - _Requirements: 1.1, 2.1, 6.1_
+
+- [x] 2. Criar o banco de dados e a função de consumo
+  - [x] 2.1 Escrever a migração das tabelas e da RLS
+    - Criar `user_nutrition_profiles`, `pantry_items` e `generated_recipes` conforme o design
+    - Adicionar `archived_at`, o check de unidades e o check de `meal_type`
+    - Habilitar RLS e criar políticas com `USING` e `WITH CHECK` por `user_id`
+    - _Requirements: 1.1, 1.2, 2.1, 6.1, 6.2_
+  - [x] 2.2 Escrever a função `consume_recipe`
+    - Validar `auth.uid()`, rejeitar receita inexistente, de outro usuário ou já cozinhada
+    - Bloquear itens com `FOR UPDATE`, subtrair quantidades e ignorar ingredientes com `in_stock` falso
+    - Zerar e preencher `archived_at` quando o resultado for menor ou igual a zero
+    - Levantar `insufficient_stock` e desfazer tudo quando o estoque não bastar
+    - Preencher `cooked_at` e retornar itens atualizados e macros
+    - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.8, 6.3, 6.4_
+  - [ ]* 2.3 Escrever testes de integração e smoke do banco
+    - Verificar RLS habilitada nas três tabelas em `pg_class`
+    - Verificar isolamento entre dois usuários e rejeição de `consume_recipe` sem autenticação ou sobre receita alheia
+    - Verificar atomicidade com falha forçada no meio da baixa
+    - _Requirements: 5.3, 6.1, 6.2, 6.3, 6.4_
+
+- [x] 3. Implementar a lógica de domínio do app
+  - [x] 3.1 Criar tipos e validações de despensa e perfil
+    - Definir `Unit`, `PantryItem`, `NutritionProfileInput` e `ValidationResult`
+    - Implementar `validatePantryInput` e `validateProfileInput`
+    - _Requirements: 1.1, 1.3, 2.1, 2.2, 2.3_
+  - [ ]* 3.2 Escrever property test para validação de item da despensa
+    - **Property 1: Validação de item da despensa**
+    - **Validates: Requirements 1.1, 1.3**
+  - [ ]* 3.3 Escrever property test para validação do perfil nutricional
+    - **Property 4: Validação do perfil nutricional**
+    - **Validates: Requirements 2.2, 2.3**
+  - [x] 3.4 Implementar `sortPantry` e `isNearExpiry`
+    - Ordenar por `expires_at` crescente com nulos ao final
+    - Marcar como próximo do vencimento itens com validade até 3 dias após a data de referência, incluindo vencidos
+    - _Requirements: 1.6, 1.7_
+  - [ ]* 3.5 Escrever property test para ordenação da despensa
+    - **Property 2: Ordenação da despensa**
+    - **Validates: Requirements 1.6**
+  - [ ]* 3.6 Escrever property test para destaque de vencimento próximo
+    - **Property 3: Destaque de vencimento próximo**
+    - **Validates: Requirements 1.7**
+
+- [x] 4. Checkpoint - banco e domínio
+  - Garantir que todos os testes passam e que as migrações aplicam em um Supabase local limpo. Perguntar ao usuário se houver dúvidas.
+
+- [x] 5. Implementar a lógica compartilhada de receitas
+  - [x] 5.1 Definir tipos de `Recipe` e implementar `parseRecipes`
+    - Validar o Recipe_Schema, incluindo a consistência entre `in_stock` e `pantry_item_id`
+    - Expor o JSON Schema usado em Structured Outputs
+    - _Requirements: 3.1, 3.2, 3.3, 3.9, 4.2, 4.3_
+  - [ ]* 5.2 Escrever property test para conformidade com o Recipe_Schema
+    - **Property 5: Conformidade com o Recipe_Schema**
+    - **Validates: Requirements 3.1, 3.2, 3.3, 4.2, 4.3**
+  - [x] 5.3 Implementar `filterRecipes`
+    - Aplicar regras de estoque, unidade, quantidade, Basic_Staples, restrições e limiar de 80% no Almost_Mode
+    - Normalizar caixa e acentos na comparação de restrições
+    - _Requirements: 3.4, 3.5, 3.6, 3.7, 4.1, 4.4, 4.5_
+  - [ ]* 5.4 Escrever property test para respeito ao estoque
+    - **Property 6: Recipes aceitas respeitam o estoque**
+    - **Validates: Requirements 3.4, 3.5, 3.7**
+  - [ ]* 5.5 Escrever property test para respeito às restrições
+    - **Property 7: Recipes aceitas respeitam as restrições**
+    - **Validates: Requirements 3.6, 4.5**
+  - [ ]* 5.6 Escrever property test para o limiar de 80%
+    - **Property 8: Limiar de 80% no Almost_Mode**
+    - **Validates: Requirements 4.1, 4.4**
+  - [x] 5.7 Implementar `computeConsumption` como modelo de referência
+    - Subtrair quantidades, zerar e arquivar quando menor ou igual a zero, ignorar ingredientes `in_stock` falso
+    - Retornar `insufficient_stock` sem modificar a despensa
+    - _Requirements: 5.1, 5.4, 5.5, 5.8_
+  - [ ]* 5.8 Escrever property test para baixa de estoque correta
+    - **Property 9: Baixa de estoque correta**
+    - **Validates: Requirements 5.1, 5.4, 5.8**
+  - [ ]* 5.9 Escrever property test para estoque insuficiente
+    - **Property 10: Estoque insuficiente não altera nada**
+    - **Validates: Requirements 5.5**
+
+- [x] 6. Implementar a Edge Function `fitchef-generate-recipes`
+  - [x] 6.1 Implementar `buildPrompt` e o cliente do LLM
+    - Incluir Active_Pantry_Items, Near_Expiry_Items, Restrictions, metas de macros, Meal_Type e Almost_Mode no prompt
+    - Chamar o LLM com `temperature: 0.0` e Structured Outputs, lendo a chave de uma variável de ambiente
+    - _Requirements: 2.4, 3.8, 3.11_
+  - [x] 6.2 Implementar o handler da função
+    - Responder 401 sem usuário autenticado
+    - Carregar perfil e Active_Pantry_Items; retornar `empty_pantry` sem chamar o LLM quando vazia
+    - Chamar o LLM, aplicar `parseRecipes` e `filterRecipes`, e retornar erros estruturados conforme o design
+    - Gravar as Recipes aceitas em `generated_recipes`
+    - _Requirements: 2.4, 3.1, 3.9, 3.10, 6.3_
+  - [ ]* 6.3 Escrever testes de exemplo e de borda da função
+    - Verificar `temperature` 0.0 e Structured Outputs no payload
+    - Verificar que o prompt contém os Near_Expiry_Items
+    - Verificar 401 sem JWT, despensa vazia sem chamada ao LLM e JSON inválido do LLM
+    - _Requirements: 3.8, 3.9, 3.10, 3.11, 6.3_
+
+- [x] 7. Checkpoint - backend de receitas
+  - Garantir que todos os testes passam. Perguntar ao usuário se houver dúvidas.
+
+- [x] 8. Implementar os serviços e as telas do app
+  - [x] 8.1 Configurar cliente Supabase e autenticação
+    - Criar o cliente com variáveis de ambiente do Expo e telas de login e cadastro
+    - _Requirements: 6.2, 6.3_
+  - [x] 8.2 Implementar serviço e telas de despensa
+    - CRUD de Pantry_Items usando `validatePantryInput`
+    - Lista ordenada com `sortPantry` e destaque visual com `isNearExpiry`
+    - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7_
+  - [x] 8.3 Implementar serviço e tela de perfil nutricional
+    - Formulário de objetivo, metas e restrições com `validateProfileInput`
+    - _Requirements: 2.1, 2.2, 2.3_
+  - [x] 8.4 Implementar a tela de geração de receitas
+    - Seletor de Meal_Type, toggle do Almost_Mode e chamada à Edge Function
+    - Cartões de Recipe com macros, ingredientes e itens faltantes sinalizados
+    - Mensagens para despensa vazia, nenhuma receita aceita e falha do LLM
+    - _Requirements: 3.1, 3.9, 3.10, 4.1, 4.2_
+  - [x] 8.5 Implementar o botão "Fiz essa receita" e o resumo de consumo
+    - Chamar `consume_recipe`, exibir macros consumidos e estoque atualizado
+    - Tratar `insufficient_stock` e `already_cooked`
+    - _Requirements: 5.1, 5.2, 5.5, 5.6, 5.7_
+  - [ ]* 8.6 Escrever testes de integração do consumo e das telas
+    - Comparar `consume_recipe` com `computeConsumption` em cenários gerados
+    - Testar com React Native Testing Library o fluxo de "Fiz essa receita" e o destaque de vencimento
+    - _Requirements: 1.7, 5.1, 5.4, 5.7_
+
+- [x] 9. Checkpoint final
+  - Garantir que todos os testes passam e que o fluxo completo funciona contra o Supabase local. Perguntar ao usuário se houver dúvidas.
+
+## Task Dependency Graph
+
+```json
+{
+"waves": [
+  { "id": 0, "tasks": ["1"] },
+  { "id": 1, "tasks": ["2.1", "3.1", "5.1"] },
+  { "id": 2, "tasks": ["2.2", "3.2", "3.3", "3.4", "5.2", "5.3", "5.7"] },
+  { "id": 3, "tasks": ["2.3", "3.5", "3.6", "5.4", "5.5", "5.6", "5.8", "5.9", "6.1"] },
+  { "id": 4, "tasks": ["4", "6.2"] },
+  { "id": 5, "tasks": ["6.3", "7", "8.1"] },
+  { "id": 6, "tasks": ["8.2", "8.3", "8.4"] },
+  { "id": 7, "tasks": ["8.5"] },
+  { "id": 8, "tasks": ["8.6", "9"] }
+]
+}
+```
