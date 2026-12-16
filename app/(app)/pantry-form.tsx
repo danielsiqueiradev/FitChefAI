@@ -58,7 +58,7 @@ export default function PantryFormScreen() {
   }
 
   return (
-    <ScrollView className="flex-1 bg-white" contentContainerClassName="px-4 pt-12 pb-8">
+    <ScrollView className="flex-1 bg-white" contentContainerClassName="px-4 pt-4 pb-8">
       <Text className="mb-4 text-xl font-bold">{id ? 'Editar item' : 'Novo item'}</Text>
 
       <Text className="mb-1">Nome</Text>

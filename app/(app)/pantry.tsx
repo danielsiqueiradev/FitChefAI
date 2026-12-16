@@ -46,14 +46,10 @@ export default function PantryScreen() {
   const today = new Date();
 
   return (
-    <View className="flex-1 bg-white px-4 pt-12">
-      <View className="mb-4 flex-row items-center justify-between">
-        <Link href="/" className="text-blue-600">
-          Início
-        </Link>
-        <Text className="text-xl font-bold">Despensa</Text>
-        <Link href="/pantry-form" className="text-blue-600">
-          Adicionar
+    <View className="flex-1 bg-white px-4 pt-4">
+      <View className="mb-4 flex-row justify-end">
+        <Link href="/pantry-form" className="rounded-lg bg-green-600 px-4 py-2 font-semibold text-white">
+          + Adicionar item
         </Link>
       </View>
       {error && <Text className="mb-2 text-red-600">{error}</Text>}
