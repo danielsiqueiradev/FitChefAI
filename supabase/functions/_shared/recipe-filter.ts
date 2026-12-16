@@ -1,4 +1,4 @@
-// Lógica pura (sem I/O) compatível com Deno e Vitest.
+﻿// LÃ³gica pura (sem I/O) compatÃ­vel com Deno e Vitest.
 import type { Recipe, RecipeIngredient, Unit } from './recipe-schema.ts';
 
 /** Campos de Pantry_Item usados pelo filtro. */
@@ -16,17 +16,17 @@ export interface FilterContext {
   almostMode: boolean;
 }
 
-/** Limiar de ingredientes não básicos em estoque no Almost_Mode. */
+/** Limiar de ingredientes nÃ£o bÃ¡sicos em estoque no Almost_Mode. */
 export const ALMOST_MODE_THRESHOLD = 0.8;
 
-/** Remove acentos, converte para minúsculas e apara espaços. */
+/** Remove acentos, converte para minÃºsculas e apara espaÃ§os. */
 export function normalizeText(s: string): string {
   return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 }
 
 const STAPLE_TOKENS = new Set(['agua', 'sal', 'pimenta', 'azeite', 'oleo']);
 
-/** Basic_Staples: água, sal, pimenta e azeite/óleo (detectados pelo nome). */
+/** Basic_Staples: Ã¡gua, sal, pimenta e azeite/Ã³leo (detectados pelo nome). */
 export function isBasicStaple(name: string): boolean {
   const tokens = normalizeText(name).split(/[^a-z0-9]+/).filter(Boolean);
   return tokens.some((t) => STAPLE_TOKENS.has(t));
@@ -48,7 +48,7 @@ function acceptRecipe(recipe: Recipe, ctx: FilterContext): boolean {
   const active = new Map<string, FilterPantryItem>();
   for (const p of ctx.pantry) if (isActive(p)) active.set(p.id, p);
 
-  // Regra 4: restrições valem para todo ingrediente, básico ou não, em estoque ou ausente.
+  // Regra 4: restriÃ§Ãµes valem para todo ingrediente, bÃ¡sico ou nÃ£o, em estoque ou ausente.
   if (recipe.ingredients.some((ing) => matchesRestriction(ing.name, ctx.restrictions))) return false;
 
   const used = new Map<string, number>();
@@ -56,10 +56,11 @@ function acceptRecipe(recipe: Recipe, ctx: FilterContext): boolean {
   let nonStapleInStock = 0;
 
   for (const ing of recipe.ingredients as RecipeIngredient[]) {
-    // Regra 2: fora do Almost_Mode, nenhum ingrediente in_stock false.
-    if (!ing.in_stock && !ctx.almostMode) return false;
-
+    // Básicos (água, sal, pimenta, azeite/óleo) são sempre permitidos, mesmo com in_stock false.
     if (isBasicStaple(ing.name)) continue;
+
+    // Regra 2: fora do Almost_Mode, nenhum ingrediente não básico in_stock false.
+    if (!ing.in_stock && !ctx.almostMode) return false;
     nonStaple++;
 
     if (!ing.in_stock) {
@@ -84,7 +85,7 @@ function acceptRecipe(recipe: Recipe, ctx: FilterContext): boolean {
   return true;
 }
 
-/** Descarta Recipes que violam estoque, unidade, quantidade, restrições ou o limiar do Almost_Mode. */
+/** Descarta Recipes que violam estoque, unidade, quantidade, restriÃ§Ãµes ou o limiar do Almost_Mode. */
 export function filterRecipes(recipes: Recipe[], ctx: FilterContext): Recipe[] {
   return recipes.filter((r) => acceptRecipe(r, ctx));
 }

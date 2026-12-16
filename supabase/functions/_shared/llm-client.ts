@@ -1,5 +1,5 @@
-// Cliente REST do LLM (API compatível com chat completions + Structured Outputs).
-// Chave, endpoint e modelo vêm de variáveis de ambiente; nada fica em código.
+﻿// Cliente REST do LLM (API compatÃ­vel com chat completions + Structured Outputs).
+// Chave, endpoint e modelo vÃªm de variÃ¡veis de ambiente; nada fica em cÃ³digo.
 import { RECIPES_RESPONSE_JSON_SCHEMA } from './recipe-schema.ts';
 
 export interface LlmConfig {
@@ -19,7 +19,7 @@ export class LlmError extends Error {
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
-/** Lê LLM_API_KEY, LLM_API_URL e LLM_MODEL de Deno.env. */
+/** LÃª LLM_API_KEY, LLM_API_URL e LLM_MODEL de Deno.env. */
 export function loadLlmConfig(
   env: { get(key: string): string | undefined } = (globalThis as any).Deno.env,
 ): LlmConfig {
@@ -49,14 +49,14 @@ export function buildLlmRequestBody(model: string, prompt: { system: string; use
 
 /**
  * Chama o LLM e devolve o valor bruto de `recipes` (a validar com `parseRecipes`).
- * Falha de rede, timeout ou status não 2xx: `llm_unavailable`.
- * Corpo que não é JSON ou sem `recipes`: `invalid_llm_output`.
+ * Falha de rede, timeout ou status nÃ£o 2xx: `llm_unavailable`.
+ * Corpo que nÃ£o Ã© JSON ou sem `recipes`: `invalid_llm_output`.
  */
 export async function callLlm(
   prompt: { system: string; user: string },
   config: LlmConfig,
   fetchImpl: FetchLike = fetch,
-  timeoutMs = 30000,
+  timeoutMs = 60000,
 ): Promise<unknown> {
   let res: Response;
   try {
@@ -80,6 +80,6 @@ export async function callLlm(
     }
     return (parsed as { recipes: unknown }).recipes;
   } catch (e) {
-    throw new LlmError('invalid_llm_output', `Resposta do LLM inválida: ${(e as Error).message}`);
+    throw new LlmError('invalid_llm_output', `Resposta do LLM invÃ¡lida: ${(e as Error).message}`);
   }
 }
