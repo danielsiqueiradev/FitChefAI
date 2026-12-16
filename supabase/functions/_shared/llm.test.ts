@@ -82,7 +82,9 @@ describe('callLlm', () => {
 describe('loadLlmConfig', () => {
   it('lê do env e falha quando falta variável', () => {
     const vars: Record<string, string> = { LLM_API_KEY: 'k', LLM_API_URL: 'u', LLM_MODEL: 'm' };
-    expect(loadLlmConfig({ get: (k) => vars[k] })).toEqual({ apiKey: 'k', apiUrl: 'u', model: 'm' });
+    expect(loadLlmConfig({ get: (k) => vars[k] })).toMatchObject({ apiKey: 'k', apiUrl: 'u', model: 'm', fallbackModels: [] });
+    vars.LLM_FALLBACK_MODELS = 'a, m, b';
+    expect(loadLlmConfig({ get: (k) => vars[k] }).fallbackModels).toEqual(['a', 'b']);
     expect(() => loadLlmConfig({ get: () => undefined })).toThrow(LlmError);
   });
 });

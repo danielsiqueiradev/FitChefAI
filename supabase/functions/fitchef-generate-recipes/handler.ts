@@ -2,6 +2,7 @@
 // Requirements: 2.4, 3.1, 3.9, 3.10, 6.3
 import { filterRecipes } from '../_shared/recipe-filter.ts';
 import { normalizeUnits } from '../_shared/unit-normalize.ts';
+import { sanitizeLlmRecipes } from '../_shared/llm-sanitize.ts';
 import { parseRecipes } from '../_shared/recipe-schema.ts';
 import type { Recipe, Unit } from '../_shared/recipe-schema.ts';
 import { buildPrompt } from '../_shared/prompt.ts';
@@ -148,7 +149,7 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
       return err(503, 'llm_unavailable', 'O LLM está indisponível. Tente novamente');
     }
 
-    const parsed = parseRecipes(raw);
+    const parsed = parseRecipes(sanitizeLlmRecipes(raw));
     if (!parsed.ok) return err(502, 'invalid_llm_output', 'O LLM retornou JSON fora do schema de Recipe');
 
     const accepted = filterRecipes(normalizeUnits(parsed.value, pantry), { pantry, restrictions, almostMode });

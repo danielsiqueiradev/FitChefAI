@@ -48,7 +48,7 @@ export function isNearExpiryItem(expiresAt: string | null, today: Date): boolean
 }
 
 function formatItem(i: PromptPantryItem): string {
-  return `- id: ${i.id} | ${i.name} | ${i.quantity} ${i.unit} | validade: ${i.expires_at ?? 'sem validade'}`;
+  return `- id: ${i.id} | ${i.name} | disponível: ${i.quantity} ${i.unit} | unidade obrigatória: "${i.unit}" | validade: ${i.expires_at ?? 'sem validade'}`;
 }
 
 export function buildPrompt(ctx: PromptContext): { system: string; user: string } {
@@ -57,7 +57,8 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
   const rules: string[] = [
     'Você é um chef e nutricionista. Gere receitas em português do Brasil e responda somente com JSON no formato do schema fornecido.',
     'Use apenas ingredientes da despensa informada, mais os itens básicos: água, sal, pimenta e azeite/óleo.',
-    'Em cada ingrediente da despensa, use o "pantry_item_id" exato da lista, a mesma unidade e quantidade menor ou igual à disponível.',
+    'Em cada ingrediente da despensa, use o "pantry_item_id" exato da lista e quantidade menor ou igual à disponível.',
+    'UNIDADES: em ingredientes da despensa, "unit" deve ser exatamente a "unidade obrigatória" do item. Use frações quando precisar (ex.: 0.2 kg de arroz, 0.15 kg de cebola). Nunca troque kg por xícara, colher ou un. A única troca aceita é g no lugar de kg, ou ml no lugar de l.',
     'Preencha "macros" (kcal, protein_g, carbs_g, fat_g) de cada receita.',
     'Nunca use ingredientes que correspondam às restrições do usuário.',
   ];
