@@ -11,11 +11,15 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
+// Durante a renderização estática no servidor (web) não existe 'window'.
+const isServer = typeof window === 'undefined';
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
-    storage: AsyncStorage,
-    autoRefreshToken: true,
-    persistSession: true,
+    ...(isServer ? {} : { storage: AsyncStorage }),
+    autoRefreshToken: !isServer,
+    persistSession: !isServer,
     detectSessionInUrl: false,
   },
 });
+
