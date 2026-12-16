@@ -1,4 +1,4 @@
-{
+﻿{
   "expo": {
     "name": "FitChef AI",
     "slug": "fitchef-ai",
@@ -9,7 +9,7 @@
     "userInterfaceStyle": "automatic",
     "web": {
       "bundler": "metro",
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": ["expo-router"],
