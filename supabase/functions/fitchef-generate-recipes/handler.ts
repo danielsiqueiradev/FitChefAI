@@ -52,6 +52,8 @@ export interface HandlerDeps {
   callLlm(prompt: { system: string; user: string }): Promise<unknown>;
   /** Grava as Recipes e devolve os ids, na mesma ordem. */
   saveRecipes(req: Request, userId: string, mealType: DbMealType, recipes: Recipe[]): Promise<string[]>;
+  /** Títulos das receitas geradas recentemente, para o LLM não repetir. Opcional. */
+  loadRecentTitles?(req: Request, userId: string): Promise<string[]>;
   now(): Date;
 }
 
@@ -130,6 +132,10 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
     if (pantry.length === 0) return json(200, { recipes: [], reason: 'empty_pantry' });
 
     const restrictions = profile?.restrictions ?? [];
+    // Falhar ao ler o histórico não deve impedir a geração.
+    const recentTitles = deps.loadRecentTitles
+      ? await deps.loadRecentTitles(req, user.id).catch(() => [] as string[])
+      : [];
     const promptPantry: PromptPantryItem[] = pantry.map((p) => ({ ...p }));
     const prompt = buildPrompt({
       pantry: promptPantry,
@@ -138,6 +144,7 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
       mealType,
       almostMode,
       today: deps.now(),
+      recentTitles,
     });
 
     let raw: unknown;

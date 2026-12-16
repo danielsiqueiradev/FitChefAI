@@ -73,6 +73,17 @@ const deps: HandlerDeps = {
     return (data ?? []).map((r: { id: string }) => r.id);
   },
 
+  async loadRecentTitles(req, userId) {
+    const { data, error } = await userClient(req)
+      .from('generated_recipes')
+      .select('title')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(15);
+    if (error) throw new Error(error.message);
+    return [...new Set((data ?? []).map((r: { title: string }) => r.title))];
+  },
+
   now: () => new Date(),
 };
 

@@ -26,7 +26,12 @@ export interface PromptContext {
   almostMode: boolean;
   /** Data de referência para Near_Expiry_Items (injetada para manter a função pura). */
   today: Date;
+  /** Títulos sugeridos recentemente ao usuário, que o LLM deve evitar repetir. */
+  recentTitles?: string[];
 }
+
+/** Quantidade de receitas pedida ao LLM por geração. */
+export const RECIPES_PER_REQUEST = 3;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const NEAR_EXPIRY_DAYS = 3;
@@ -59,6 +64,8 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
     'Use apenas ingredientes da despensa informada, mais os itens básicos: água, sal, pimenta e azeite/óleo.',
     'Em cada ingrediente da despensa, use o "pantry_item_id" exato da lista e quantidade menor ou igual à disponível.',
     'UNIDADES: em ingredientes da despensa, "unit" deve ser exatamente a "unidade obrigatória" do item. Use frações quando precisar (ex.: 0.2 kg de arroz, 0.15 kg de cebola). Nunca troque kg por xícara, colher ou un. A única troca aceita é g no lugar de kg, ou ml no lugar de l.',
+    `Gere ${RECIPES_PER_REQUEST} receitas bem diferentes entre si (técnica, sabor e combinação de ingredientes), adequadas ao tipo de refeição pedido.`,
+    'Não repita nem faça variações próximas das receitas listadas em "Receitas sugeridas recentemente".',
     'Preencha "macros" (kcal, protein_g, carbs_g, fat_g) de cada receita.',
     'Nunca use ingredientes que correspondam às restrições do usuário.',
   ];
@@ -89,6 +96,9 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
     nearExpiry.length > 0 ? nearExpiry.map(formatItem).join('\n') : '(nenhum)',
     '',
     `Restrições: ${ctx.restrictions.length > 0 ? ctx.restrictions.join(', ') : '(nenhuma)'}`,
+    '',
+    'Receitas sugeridas recentemente (não repetir):',
+    ctx.recentTitles && ctx.recentTitles.length > 0 ? ctx.recentTitles.map((t) => `- ${t}`).join('\n') : '(nenhuma)',
     '',
     'Metas diárias de macros:',
     `- kcal: ${m.daily_kcal_target}`,

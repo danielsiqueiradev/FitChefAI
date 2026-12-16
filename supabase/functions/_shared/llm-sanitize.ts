@@ -1,4 +1,5 @@
 // Lógica pura (sem I/O) compatível com Deno e Vitest.
+import { isBasicStaple } from './recipe-filter.ts';
 
 /**
  * Corrige inconsistências comuns do LLM antes de `parseRecipes`, sem alterar a entrada.
@@ -19,10 +20,12 @@ export function sanitizeLlmRecipes(raw: unknown): unknown {
       ...r,
       ingredients: r.ingredients.map((ing) => {
         if (ing === null || typeof ing !== 'object') return ing;
-        const i = ing as { in_stock?: unknown; pantry_item_id?: unknown };
+        const i = ing as { name?: unknown; in_stock?: unknown; pantry_item_id?: unknown };
+        // `is_staple` é decidido pelo nome, não pelo LLM, para a tela não exibir básicos como faltando.
+        const fixed = { ...i, is_staple: typeof i.name === 'string' && isBasicStaple(i.name) };
         const noId = i.pantry_item_id === null || i.pantry_item_id === undefined || i.pantry_item_id === '';
-        if (i.in_stock === true && noId) return { ...i, in_stock: false, pantry_item_id: null };
-        return ing;
+        if (i.in_stock === true && noId) return { ...fixed, in_stock: false, pantry_item_id: null };
+        return fixed;
       }),
     };
   });

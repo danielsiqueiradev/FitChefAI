@@ -54,7 +54,8 @@ describe('sanitizeLlmRecipes', () => {
     expect(parseRecipes(raw).ok).toBe(false);
     const fixed = sanitizeLlmRecipes(raw) as any[];
     expect(fixed[0].ingredients[1]).toMatchObject({ in_stock: false, pantry_item_id: null });
-    expect(fixed[0].ingredients[0]).toMatchObject({ in_stock: true, pantry_item_id: 'a' });
+    expect(fixed[0].ingredients[0]).toMatchObject({ in_stock: true, pantry_item_id: 'a', is_staple: false });
+    expect(fixed[0].ingredients[1].is_staple).toBe(true);
     expect(parseRecipes(fixed).ok).toBe(true);
   });
 

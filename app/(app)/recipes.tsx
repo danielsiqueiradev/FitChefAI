@@ -27,7 +27,9 @@ export interface RecipeCardProps {
 
 export function RecipeCard({ recipe, renderActions }: RecipeCardProps) {
   const { macros } = recipe;
-  const missing = recipe.ingredients.filter((i) => !i.in_stock);
+  // Básicos (água, sal, pimenta, azeite/óleo) não ficam na despensa, mas não contam como faltando.
+  const isMissing = (i: Recipe['ingredients'][number]) => !i.in_stock && !i.is_staple;
+  const missing = recipe.ingredients.filter(isMissing);
   return (
     <View className="mb-4 rounded-xl border border-gray-200 bg-white p-4">
       <Text className="text-lg font-bold">{recipe.title}</Text>
@@ -44,10 +46,10 @@ export function RecipeCard({ recipe, renderActions }: RecipeCardProps) {
       {recipe.ingredients.map((ing, idx) => (
         <Text
           key={`${ing.name}-${idx}`}
-          className={ing.in_stock ? 'text-gray-800' : 'font-semibold text-red-600'}
+          className={isMissing(ing) ? 'font-semibold text-red-600' : 'text-gray-800'}
         >
           • {ing.name} — {ing.quantity} {ing.unit}
-          {ing.in_stock ? '' : ' (faltando)'}
+          {isMissing(ing) ? ' (faltando)' : ing.is_staple && !ing.in_stock ? ' (básico)' : ''}
         </Text>
       ))}
       {missing.length > 0 && (
