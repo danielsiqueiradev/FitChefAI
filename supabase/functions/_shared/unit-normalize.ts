@@ -1,4 +1,4 @@
-﻿// Lógica pura (sem I/O) compatível com Deno e Vitest.
+// Lógica pura (sem I/O) compatível com Deno e Vitest.
 import type { Recipe, Unit } from './recipe-schema.ts';
 
 /** Fator para converter cada unidade para a unidade-base da sua família (g ou ml). */

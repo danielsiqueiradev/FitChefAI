@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { convertQuantity, normalizeUnits } from './unit-normalize.ts';
 import { filterRecipes } from './recipe-filter.ts';
 

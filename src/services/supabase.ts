@@ -11,7 +11,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
-// Durante a renderizaÁ„o est·tica no servidor (web) n„o existe 'window'.
+// Fora do navegador (renderiza√ß√£o no servidor) n√£o existe 'window'.
 const isServer = typeof window === 'undefined';
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
@@ -22,4 +22,3 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     detectSessionInUrl: false,
   },
 });
-

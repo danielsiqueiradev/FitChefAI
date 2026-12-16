@@ -1,4 +1,4 @@
-﻿// Handler da Edge Function com dependÃªncias injetÃ¡veis (sem imports de Deno/supabase-js).
+// Handler da Edge Function com dependências injetáveis (sem imports de Deno/supabase-js).
 // Requirements: 2.4, 3.1, 3.9, 3.10, 6.3
 import { filterRecipes } from '../_shared/recipe-filter.ts';
 import { normalizeUnits } from '../_shared/unit-normalize.ts';
@@ -7,7 +7,7 @@ import type { Recipe, Unit } from '../_shared/recipe-schema.ts';
 import { buildPrompt } from '../_shared/prompt.ts';
 import type { PromptMacroTargets, PromptPantryItem } from '../_shared/prompt.ts';
 
-export const MEAL_TYPES = ['cafÃ© da manhÃ£', 'almoÃ§o', 'lanche', 'jantar', 'prÃ©-treino', 'pÃ³s-treino'] as const;
+export const MEAL_TYPES = ['café da manhã', 'almoço', 'lanche', 'jantar', 'pré-treino', 'pós-treino'] as const;
 export type DbMealType = (typeof MEAL_TYPES)[number];
 
 export interface GenerateRequest {
@@ -40,14 +40,14 @@ export interface PantryRow {
   expires_at: string | null;
 }
 
-/** Todas as operaÃ§Ãµes de dados usam o contexto do usuÃ¡rio autenticado (JWT + RLS). */
+/** Todas as operações de dados usam o contexto do usuário autenticado (JWT + RLS). */
 export interface HandlerDeps {
-  /** Devolve o id do usuÃ¡rio autenticado pelo JWT da requisiÃ§Ã£o, ou null. */
+  /** Devolve o id do usuário autenticado pelo JWT da requisição, ou null. */
   authenticate(req: Request): Promise<{ id: string } | null>;
   loadProfile(req: Request, userId: string): Promise<ProfileData | null>;
   /** Active_Pantry_Items: quantity > 0 e archived_at nulo. */
   loadActivePantry(req: Request, userId: string): Promise<PantryRow[]>;
-  /** Chama o LLM e devolve o valor bruto de `recipes`. LanÃ§a erro com `code`. */
+  /** Chama o LLM e devolve o valor bruto de `recipes`. Lança erro com `code`. */
   callLlm(prompt: { system: string; user: string }): Promise<unknown>;
   /** Grava as Recipes e devolve os ids, na mesma ordem. */
   saveRecipes(req: Request, userId: string, mealType: DbMealType, recipes: Recipe[]): Promise<string[]>;
@@ -105,13 +105,13 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
     } catch {
       user = null;
     }
-    if (!user) return err(401, 'unauthorized', 'UsuÃ¡rio nÃ£o autenticado');
+    if (!user) return err(401, 'unauthorized', 'Usuário não autenticado');
 
     let body: unknown;
     try {
       body = await req.json();
     } catch {
-      return err(400, 'invalid_request', 'Corpo da requisiÃ§Ã£o nÃ£o Ã© JSON vÃ¡lido');
+      return err(400, 'invalid_request', 'Corpo da requisição não é JSON válido');
     }
     const parsedReq = validateGenerateRequest(body);
     if (!parsedReq.ok) return err(400, 'invalid_request', parsedReq.error);
@@ -144,8 +144,8 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
       raw = await deps.callLlm(prompt);
     } catch (e) {
       const code = (e as { code?: string }).code;
-      if (code === 'invalid_llm_output') return err(502, 'invalid_llm_output', 'O LLM retornou uma resposta invÃ¡lida');
-      return err(503, 'llm_unavailable', 'O LLM estÃ¡ indisponÃ­vel. Tente novamente');
+      if (code === 'invalid_llm_output') return err(502, 'invalid_llm_output', 'O LLM retornou uma resposta inválida');
+      return err(503, 'llm_unavailable', 'O LLM está indisponível. Tente novamente');
     }
 
     const parsed = parseRecipes(raw);
