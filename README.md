@@ -1,0 +1,174 @@
+# FitChef AI
+
+Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e define suas metas de macros e suas restrições alimentares. Um agente de IA (Google Gemini) sugere receitas que usam só o que está na despensa. Ao clicar em **"Fiz essa receita"**, o app dá baixa no estoque automaticamente.
+
+**Demo:** https://fitchefai-mu.vercel.app
+
+## Funcionalidades
+
+### Conta e acesso
+- Cadastro e login por e-mail e senha (Supabase Auth), com confirmação por e-mail.
+- Mensagens em português para e-mail já cadastrado, e-mail ainda não confirmado, senha curta e excesso de tentativas.
+- Cada usuário só vê os próprios dados, por meio de Row Level Security nas tabelas.
+
+### Despensa
+- Cadastro, edição e remoção de itens com quantidade, unidade (`g`, `kg`, `ml`, `l`, `un`, `colher`, `xícara`) e validade opcional.
+- Lista ordenada por validade. Itens que vencem em até 3 dias, ou já vencidos, ficam destacados em laranja.
+
+### Perfil nutricional
+- Objetivo (`cutting`, `bulking` ou `maintenance`), metas diárias de kcal, proteína, carboidrato e gordura.
+- Lista de restrições alimentares (alergias, intolerâncias e alimentos rejeitados). Receitas que contêm um item restrito são descartadas.
+
+### Geração de receitas com IA
+- Seis tipos de refeição: café da manhã, almoço, lanche, jantar, pré-treino e pós-treino.
+- Cada pedido gera 3 receitas diferentes entre si, que evitam repetir as últimas 15 já sugeridas.
+- As receitas usam só itens da despensa, mais os básicos: água, sal, pimenta e azeite/óleo.
+- Itens próximos do vencimento têm prioridade, e o motivo aparece em cada receita.
+- Cada receita traz tempo de preparo, dificuldade, ingredientes com quantidades, modo de preparo e macros (kcal, proteína, carboidrato, gordura).
+- A resposta da IA é validada no servidor antes de chegar ao app. O servidor descarta receitas com ingredientes que não estão na despensa, com quantidade maior que o estoque ou com unidade incompatível. As unidades `g`↔`kg` e `ml`↔`l` são convertidas.
+
+### Modo "Faltou só um item"
+- Aceita receitas em que pelo menos 80% dos ingredientes, sem contar os básicos, estão em estoque.
+- Os itens que faltam aparecem em vermelho como **(faltando)**. Os básicos aparecem como **(básico)**.
+
+### "Fiz essa receita"
+- Desconta da despensa as quantidades usadas numa única transação no banco, com a função `consume_recipe`.
+- Itens que chegam a zero são arquivados. Se o estoque não for suficiente, nada é alterado.
+- Mostra os macros consumidos e o estoque atualizado.
+
+### Navegação
+- Barra superior com **‹ Voltar**, o título da tela e **⌂ Início**.
+- Menu inferior fixo com Início, Despensa, Receitas e Perfil, e o item **IA** para o administrador.
+
+### Configuração da IA (somente administrador)
+- Tela **Configurar IA** para trocar a chave do Gemini, o modelo e os modelos reserva sem novo deploy. Use quando os tokens da chave acabarem.
+- A chave é testada no Gemini antes de ser salva. Se o teste falhar, a tela informa o motivo: cota esgotada, chave inválida, modelo não encontrado ou serviço instável.
+- A chave fica numa tabela que só o servidor lê. A tela mostra apenas os 4 últimos caracteres.
+- A permissão é conferida no servidor, pela tabela `app_admins`.
+
+### Resiliência da IA
+- Quando o Gemini responde 429 ou 5xx, a função tenta de novo após 1 s e após 3 s. Se continuar falhando, usa o modelo reserva.
+
+## Stack
+
+| Camada | Tecnologia |
+|---|---|
+| App | React Native com Expo (Expo Router), TypeScript, NativeWind (Tailwind CSS) |
+| Backend | Supabase: PostgreSQL, Auth, Row Level Security e Edge Functions (Deno) |
+| IA | Google Gemini pela API compatível com OpenAI, com Structured Outputs e `temperature: 0` |
+| Hospedagem web | Vercel |
+| Testes | Vitest e fast-check |
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+  App[App Expo<br/>web e mobile] -->|CRUD com RLS| DB[(PostgreSQL)]
+  App -->|fitchef-generate-recipes| EF[Edge Function]
+  EF -->|perfil, despensa, histórico| DB
+  EF -->|chave e modelo| CFG[(llm_settings)]
+  EF -->|Structured Outputs| LLM[Gemini]
+  EF -->|valida e filtra| EF
+  App -->|rpc consume_recipe| FN[Função SQL transacional]
+  FN --> DB
+  Admin[Administrador] -->|admin-llm-config| EA[Edge Function]
+  EA --> CFG
+```
+
+A IA não é a última palavra. Toda resposta passa por validação de schema e por um filtro determinístico de estoque, unidades, restrições e regra de 80% antes de ser salva e mostrada.
+
+## Estrutura
+
+```
+app/                               Telas (Expo Router)
+  (auth)/                          Login e cadastro
+  (app)/                           Área logada: início, despensa, receitas, perfil, admin
+src/
+  components/                      AuthForm e navegação (AppNav)
+  domain/                          Lógica pura: validação, ordenação, vencimento
+  services/                        Acesso ao Supabase
+supabase/
+  migrations/                      Tabelas, RLS, consume_recipe, admin e llm_settings
+  functions/
+    fitchef-generate-recipes/      Geração de receitas
+    admin-llm-config/              Configuração da IA (somente admin)
+    _shared/                       Prompt, schema, filtro, cliente do LLM, conversão de unidades
+.kiro/specs/fitchef-ai/            Requisitos, design e plano de tarefas
+```
+
+## Como rodar localmente
+
+Pré-requisitos: Node.js 22.13 ou mais novo e um projeto no Supabase.
+
+```bash
+npm install
+cp .env.example .env    # preencha a URL e a chave anon do Supabase
+npm run web             # ou: npx expo start
+```
+
+### Variáveis de ambiente
+
+**App** (`.env` na raiz e no Vercel). São públicas e vão dentro do app:
+
+| Variável | Valor |
+|---|---|
+| `EXPO_PUBLIC_SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+| `EXPO_PUBLIC_SUPABASE_ANON_KEY` | chave **anon** do projeto |
+
+**Edge Functions** (`supabase/functions/.env` e `supabase secrets`). Ficam só no servidor:
+
+| Variável | Valor |
+|---|---|
+| `LLM_API_KEY` | chave do Gemini (aistudio.google.com/apikey) |
+| `LLM_API_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` |
+| `LLM_MODEL` | ex.: `gemini-3.5-flash-lite` |
+| `LLM_FALLBACK_MODELS` | ex.: `gemini-3.5-flash` (opcional, separados por vírgula) |
+
+Depois do primeiro deploy, o administrador pode trocar esses valores pela tela **Configurar IA**. Os valores salvos ali têm prioridade sobre os segredos.
+
+Nunca coloque a chave do Gemini ou a `service_role` em variáveis `EXPO_PUBLIC_`.
+
+## Deploy
+
+### Supabase
+
+```bash
+npx supabase login
+npx supabase link --project-ref <project-ref>
+npx supabase db push
+npx supabase secrets set --env-file supabase/functions/.env
+npx supabase functions deploy fitchef-generate-recipes
+npx supabase functions deploy admin-llm-config
+```
+
+Em **Authentication → URL Configuration**, coloque a URL do site em **Site URL** e em **Redirect URLs**.
+
+### Vercel
+
+O `vercel.json` já define o build (`npx expo export --platform web`) e a pasta de saída (`dist`). No painel do Vercel:
+1. Deixe **Framework Preset** como **Other**.
+2. Cadastre `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
+3. Faça **Redeploy** sempre que mudar essas variáveis, porque elas entram no código durante o build.
+
+Cada push na `main` gera um deploy novo.
+
+## Administrador
+
+O administrador é definido na tabela `app_admins`. Para trocar, use o SQL Editor do Supabase:
+
+```sql
+delete from public.app_admins;
+insert into public.app_admins (user_id)
+select id from auth.users where email = 'novo-admin@exemplo.com';
+```
+
+## Testes
+
+```bash
+npm test             # Vitest: domínio, schema, filtro, consumo, cliente do LLM e admin
+npx tsc --noEmit     # checagem de tipos
+```
+
+## Especificação
+
+Os requisitos, o design técnico e o plano de implementação ficam em [`.kiro/specs/fitchef-ai/`](.kiro/specs/fitchef-ai/).
