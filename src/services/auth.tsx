@@ -44,6 +44,13 @@ const ERROR_MESSAGES: [RegExp, string][] = [
   [/rate limit|too many requests|security purposes/i, 'Muitas tentativas. Aguarde alguns minutos e tente de novo.'],
 ];
 
+/** True se `iso` é uma data válida anterior a agora menos `ms`. */
+export function isOlderThan(iso: string | undefined, ms: number, now: number = Date.now()): boolean {
+  if (!iso) return false;
+  const t = Date.parse(iso);
+  return Number.isFinite(t) && now - t > ms;
+}
+
 export function translateAuthError(message: string): string {
   for (const [pattern, text] of ERROR_MESSAGES) {
     const m = pattern.exec(message);
@@ -71,6 +78,13 @@ export async function signUp(email: string, password: string): Promise<AuthResul
   // quando o e-mail já existe, e não envia novo e-mail.
   if (data.user && data.user.identities?.length === 0) {
     return { error: 'Este e-mail já está cadastrado. Faça login.' };
+  }
+  // E-mail já cadastrado mas ainda não confirmado: o Supabase devolve o usuário antigo
+  // (com a data de criação original) e reenvia o link, em vez de retornar erro.
+  if (data.user && !data.session && isOlderThan(data.user.created_at, 60_000)) {
+    return {
+      error: `Este e-mail já está cadastrado, mas ainda não foi confirmado. Reenviamos o link de confirmação para ${address} (confira também o spam).`,
+    };
   }
   if (!data.session) {
     return {
