@@ -79,6 +79,8 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
   if (ctx.almostMode) {
     rules.push(
       'Modo "faltou só um item": pelo menos 80% dos ingredientes não básicos devem estar em estoque (in_stock true). Ingredientes que faltam devem ter in_stock false e pantry_item_id null.',
+      'Os básicos (água, sal, pimenta, azeite/óleo) não contam nessa conta. Para cada ingrediente faltante, use pelo menos 4 ingredientes diferentes da despensa. Exemplo válido: 4 itens da despensa + 1 faltante (80%). Exemplo inválido: 3 itens da despensa + 1 faltante (75%).',
+      'Cada receita deve ter no máximo 1 ingrediente faltante, e ele deve ser comum e fácil de comprar.',
     );
   } else {
     rules.push('Todos os ingredientes devem estar em estoque: in_stock true, exceto itens básicos.');
