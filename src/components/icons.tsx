@@ -67,3 +67,64 @@ export function ArrowRightIcon({ size = 18, color = '#070B09', strokeWidth = 2.4
     </Svg>
   );
 }
+
+export function LogOutIcon({ size = 16, color = '#8A9890', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <Path d="m16 17 5-5-5-5" />
+      <Path d="M21 12H9" />
+    </Svg>
+  );
+}
+
+export function SparkIcon({ size = 18, color = '#070B09', strokeWidth = 2.2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" />
+    </Svg>
+  );
+}
+
+export function HomeIcon({ size = 20, color = '#8A9890', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z" />
+    </Svg>
+  );
+}
+
+export function PantryIcon({ size = 20, color = '#34E5A0', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="M3 9h18v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" />
+      <Path d="M3 9 5 3h14l2 6" />
+      <Path d="M10 13h4" />
+    </Svg>
+  );
+}
+
+export function BookIcon({ size = 20, color = '#34E5A0', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+    </Svg>
+  );
+}
+
+export function UserIcon({ size = 20, color = '#34E5A0', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Circle cx="12" cy="8" r="4" />
+      <Path d="M4 21a8 8 0 0 1 16 0" />
+    </Svg>
+  );
+}
+
+export function SlidersIcon({ size = 20, color = '#34E5A0', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
+    </Svg>
+  );
+}

@@ -1,8 +1,10 @@
 import { usePathname, useRouter, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isCurrentUserAdmin } from '../services/admin';
+import { fontSans } from '../theme/fonts';
+import { BookIcon, HomeIcon, PantryIcon, SparkIcon, UserIcon } from './icons';
 
 type TopBarProps = {
   title: string;
@@ -54,16 +56,29 @@ export function TopBar({ title, canGoBack, onBack }: TopBarProps) {
   );
 }
 
-type NavItem = { href: Href; label: string; icon: string; match: (path: string) => boolean };
+type NavItem = {
+  href: Href;
+  label: string;
+  Icon: (p: { color: string }) => ReactNode;
+  match: (path: string) => boolean;
+};
 
 const ITEMS: NavItem[] = [
-  { href: '/', label: 'Início', icon: '⌂', match: (p) => p === '/' },
-  { href: '/pantry', label: 'Despensa', icon: '🥫', match: (p) => p.startsWith('/pantry') },
-  { href: '/recipes', label: 'Receitas', icon: '🍳', match: (p) => p.startsWith('/recipes') },
-  { href: '/profile', label: 'Perfil', icon: '👤', match: (p) => p.startsWith('/profile') },
+  { href: '/', label: 'Início', Icon: ({ color }) => <HomeIcon color={color} />, match: (p) => p === '/' },
+  { href: '/pantry', label: 'Despensa', Icon: ({ color }) => <PantryIcon color={color} />, match: (p) => p.startsWith('/pantry') },
+  { href: '/recipes', label: 'Receitas', Icon: ({ color }) => <BookIcon color={color} />, match: (p) => p.startsWith('/recipes') },
+  { href: '/profile', label: 'Perfil', Icon: ({ color }) => <UserIcon color={color} />, match: (p) => p.startsWith('/profile') },
 ];
 
-const ADMIN_ITEM: NavItem = { href: '/admin-ai', label: 'IA', icon: '⚙', match: (p) => p.startsWith('/admin-ai') };
+const ADMIN_ITEM: NavItem = {
+  href: '/admin-ai',
+  label: 'IA',
+  Icon: ({ color }) => <SparkIcon size={20} strokeWidth={2} color={color} />,
+  match: (p) => p.startsWith('/admin-ai'),
+};
+
+const MINT = '#34E5A0';
+const MUTED = '#8A9890';
 
 /** Menu inferior fixo com as seções principais. O item da tela atual fica destacado. */
 export function BottomNav() {
@@ -77,29 +92,34 @@ export function BottomNav() {
   }, []);
 
   const items = isAdmin ? [...ITEMS, ADMIN_ITEM] : ITEMS;
+  // Fora da home as telas ainda são claras; a faixa atrás da pílula acompanha o fundo.
+  const behind = pathname === '/' ? 'bg-ink' : 'bg-white';
 
   return (
-    <View
-      accessibilityRole="tablist"
-      className="flex-row border-t border-gray-200 bg-white"
-      style={{ paddingBottom: Math.max(insets.bottom, 6) }}
-    >
-      {items.map((item) => {
-        const active = item.match(pathname);
-        return (
-          <Pressable
-            key={item.label}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
-            accessibilityLabel={item.label}
-            onPress={() => !active && router.navigate(item.href)}
-            className="flex-1 items-center pt-2"
-          >
-            <Text className={`text-lg ${active ? 'opacity-100' : 'opacity-50'}`}>{item.icon}</Text>
-            <Text className={`text-xs ${active ? 'font-semibold text-green-700' : 'text-gray-500'}`}>{item.label}</Text>
-          </Pressable>
-        );
-      })}
+    <View className={`px-4 pt-2 ${behind}`} style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
+      <View
+        accessibilityRole="tablist"
+        accessibilityLabel="Navegação principal"
+        className="mx-auto w-full max-w-md flex-row items-center rounded-2xl border border-line bg-ink/95 p-1.5"
+      >
+        {items.map((item) => {
+          const active = item.match(pathname);
+          const color = active ? MINT : MUTED;
+          return (
+            <Pressable
+              key={item.label}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={item.label}
+              onPress={() => !active && router.navigate(item.href)}
+              className={`flex-1 items-center gap-1 rounded-xl py-2 ${active ? 'bg-mint-soft' : ''}`}
+            >
+              <item.Icon color={color} />
+              <Text className={`text-[11px] font-medium ${active ? 'text-mint' : 'text-muted'} ${fontSans}`}>{item.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }

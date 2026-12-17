@@ -1,11 +1,9 @@
 import { Link, type Href } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  AccessibilityInfo,
   ActivityIndicator,
   Animated,
   Easing,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -13,26 +11,16 @@ import {
   View,
   useWindowDimensions,
   type TextInputProps,
-  type ViewStyle,
 } from 'react-native';
 import type { AuthResult } from '../services/auth';
 import { fontMono, fontSans } from '../theme/fonts';
 import { ArrowRightIcon, ChefHatIcon, EyeIcon, EyeOffIcon, LockIcon, MailIcon } from './icons';
+import { GLOW, GridBackground, IS_WEB, Rise, useReduceMotion, web } from './motion';
 
 const MINT = '#34E5A0';
 const MUTED = '#8A9890';
 const INK = '#070B09';
-const IS_WEB = Platform.OS === 'web';
 
-/**
- * Estilos CSS que só existem na web (animação por keyframes, gradientes, máscara).
- * O react-native-web os repassa ao navegador; no celular não são usados.
- */
-const web = (style: Record<string, unknown>) => style as unknown as ViewStyle;
-
-const RISE_KEYFRAMES = [
-  { from: { opacity: 0, transform: 'translateY(12px)' }, to: { opacity: 1, transform: 'none' } },
-];
 const SCAN_KEYFRAMES = [
   {
     '0%': { transform: 'translateY(0px)', opacity: 0 },
@@ -54,69 +42,6 @@ type Props = {
   altLabel: string;
   confirmPassword?: boolean;
 };
-
-function useReduceMotion(): boolean {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduce).catch(() => setReduce(false));
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
-    return () => sub.remove();
-  }, []);
-  return reduce;
-}
-
-/** Entrada suave de baixo para cima (equivalente à classe .rise do design). */
-function Rise({ delay = 0, className, children }: { delay?: number; className?: string; children: ReactNode }) {
-  const reduce = useReduceMotion();
-  const progress = useRef(new Animated.Value(IS_WEB ? 1 : 0)).current;
-  useEffect(() => {
-    if (IS_WEB) return;
-    if (reduce) {
-      progress.setValue(1);
-      return;
-    }
-    Animated.timing(progress, {
-      toValue: 1,
-      duration: 700,
-      delay,
-      easing: Easing.bezier(0.2, 0.7, 0.2, 1),
-      useNativeDriver: true,
-    }).start();
-  }, [reduce, delay, progress]);
-
-  if (IS_WEB) {
-    // Na web a animação é CSS: o conteúdo nunca depende de JavaScript para ficar visível.
-    return (
-      <View
-        className={className}
-        style={
-          reduce
-            ? undefined
-            : web({
-                animationKeyframes: RISE_KEYFRAMES,
-                animationDuration: '700ms',
-                animationDelay: `${delay}ms`,
-                animationTimingFunction: 'cubic-bezier(.2,.7,.2,1)',
-                animationFillMode: 'both',
-              })
-        }
-      >
-        {children}
-      </View>
-    );
-  }
-  return (
-    <Animated.View
-      className={className}
-      style={{
-        opacity: progress,
-        transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }],
-      }}
-    >
-      {children}
-    </Animated.View>
-  );
-}
 
 type FieldProps = {
   label: string;
@@ -350,20 +275,7 @@ export function AuthForm({
 
   return (
     <ScrollView className="flex-1 bg-ink" contentContainerClassName="flex-grow" keyboardShouldPersistTaps="handled">
-      {/* Grade de fundo com máscara radial, como no design. Só na web; no celular o fundo é liso. */}
-      {IS_WEB && (
-        <View
-          pointerEvents="none"
-          className="absolute inset-0"
-          style={web({
-            backgroundImage:
-              'linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px)',
-            backgroundSize: '32px 32px',
-            maskImage: 'radial-gradient(ellipse at 70% 30%, black 20%, transparent 70%)',
-            WebkitMaskImage: 'radial-gradient(ellipse at 70% 30%, black 20%, transparent 70%)',
-          })}
-        />
-      )}
+      <GridBackground maskAt="70% 30%" inner="20%" outer="70%" />
 
       <View
         className={`mx-auto w-full max-w-6xl flex-1 justify-center px-5 py-10 ${
@@ -438,7 +350,7 @@ export function AuthForm({
                 disabled={busy}
                 onPress={handleSubmit}
                 className="mt-2 h-14 flex-row items-center justify-center gap-2 rounded-2xl bg-mint active:scale-[0.99] active:opacity-90"
-                style={{ boxShadow: '0 0 0 1px rgba(52,229,160,0.35), 0 8px 40px -8px rgba(52,229,160,0.45)' }}
+                style={GLOW}
               >
                 {busy ? <ActivityIndicator color={INK} /> : null}
                 <Text className={`text-base font-semibold text-ink ${fontSans}`}>{busy ? busyLabel : submitLabel}</Text>

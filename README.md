@@ -37,9 +37,18 @@ Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e 
 - Itens que chegam a zero são arquivados. Se o estoque não for suficiente, nada é alterado.
 - Mostra os macros consumidos e o estoque atualizado.
 
+### Tela inicial
+- Saudação pelo horário e data do dia.
+- Quanto falta de kcal e proteína para a meta, calculado a partir das receitas marcadas como feitas hoje.
+- Card **Macros de hoje** com consumido, meta e barra de progresso de kcal, proteína, carboidrato e gordura.
+- Atalho **Gerar receita** com a contagem de itens da despensa. Se a despensa estiver vazia, o atalho leva ao cadastro de itens.
+- Acesso rápido a Despensa (itens e quantos estão vencendo), Receitas (quantas foram geradas), Perfil e, para o administrador, Configurar IA.
+- Última receita gerada, com tempo de preparo, há quanto tempo foi gerada e macros.
+- Os dados são recarregados sempre que você volta para a tela.
+
 ### Navegação
-- Barra superior com **‹ Voltar**, o título da tela e **⌂ Início**.
-- Menu inferior fixo com Início, Despensa, Receitas e Perfil, e o item **IA** para o administrador.
+- Barra superior com **‹ Voltar**, o título da tela e **⌂ Início** nas telas internas. A tela inicial tem cabeçalho próprio, com **Sair** e o avatar.
+- Menu inferior em pílula escura com Início, Despensa, Receitas e Perfil, e o item **IA** para o administrador.
 
 ### Configuração da IA (somente administrador)
 - Tela **Configurar IA** para trocar a chave do Gemini, o modelo e os modelos reserva sem novo deploy. Use quando os tokens da chave acabarem.

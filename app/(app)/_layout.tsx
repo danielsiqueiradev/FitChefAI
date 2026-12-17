@@ -18,6 +18,8 @@ export default function AppLayout() {
       <Stack
         screenOptions={({ route }) => ({
           title: TITLES[route.name] ?? 'FitChef AI',
+          // A tela inicial tem cabeçalho próprio (logo, Sair e avatar).
+          headerShown: route.name !== 'index',
           header: ({ navigation, options }) => (
             <TopBar
               title={typeof options.title === 'string' ? options.title : 'FitChef AI'}
