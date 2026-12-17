@@ -281,7 +281,9 @@ export function HomeView({ data, now, error }: { data: HomeData; now: Date; erro
             </View>
             <Pressable
               accessibilityRole="button"
-              onPress={() => router.navigate(data.pantryCount > 0 ? '/recipes' : '/pantry-form')}
+              onPress={() =>
+                data.pantryCount > 0 ? router.navigate('/recipes') : router.navigate({ pathname: '/pantry', params: { add: '1' } })
+              }
               className="h-12 flex-row items-center justify-center gap-2 rounded-2xl bg-mint px-5 active:opacity-90"
               style={GLOW}
             >

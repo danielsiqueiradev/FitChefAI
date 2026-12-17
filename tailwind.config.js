@@ -20,6 +20,8 @@ module.exports = {
         fg: '#ECF2EE',
         muted: '#8A9890',
         mint: { DEFAULT: '#34E5A0', soft: 'rgba(52,229,160,0.12)' },
+        danger: '#FF7A7A',
+        warn: { DEFAULT: '#FFB84D', soft: 'rgba(255,184,77,0.12)' },
       },
     },
   },

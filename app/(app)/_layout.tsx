@@ -5,7 +5,6 @@ import { BottomNav, TopBar } from '../../src/components/AppNav';
 const TITLES: Record<string, string> = {
   index: 'FitChef AI',
   pantry: 'Despensa',
-  'pantry-form': 'Item da despensa',
   recipes: 'Receitas',
   profile: 'Perfil',
   'admin-ai': 'Configurar IA',

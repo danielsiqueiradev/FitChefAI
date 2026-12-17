@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isCurrentUserAdmin } from '../services/admin';
 import { fontSans } from '../theme/fonts';
-import { BookIcon, HomeIcon, PantryIcon, SparkIcon, UserIcon } from './icons';
+import { BookIcon, ChevronLeftIcon, HomeIcon, PantryIcon, SparkIcon, UserIcon } from './icons';
 
 type TopBarProps = {
   title: string;
@@ -12,12 +12,17 @@ type TopBarProps = {
   onBack: () => void;
 };
 
+/** Telas que já usam o tema escuro dos novos designs. As demais continuam claras. */
+const DARK_PATHS = ['/', '/pantry'];
+export const isDarkPath = (pathname: string) => DARK_PATHS.includes(pathname);
+
 /** Barra superior: Voltar, título da tela e atalho para o Início. */
 export function TopBar({ title, canGoBack, onBack }: TopBarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const isHome = pathname === '/';
+  const dark = isDarkPath(pathname);
 
   function back() {
     // Sem histórico (ex.: página recarregada no navegador), volta para o Início.
@@ -27,30 +32,39 @@ export function TopBar({ title, canGoBack, onBack }: TopBarProps) {
 
   return (
     <View
-      className="flex-row items-center border-b border-gray-200 bg-white px-2 pb-2"
-      style={{ paddingTop: insets.top + 8 }}
+      className={`border-b ${dark ? 'border-line bg-ink' : 'border-gray-200 bg-white'}`}
+      style={{ paddingTop: insets.top }}
     >
-      <View className="w-24 items-start">
-        {!isHome && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={back} className="rounded-lg px-2 py-1">
-            <Text className="text-base text-green-700">‹ Voltar</Text>
-          </Pressable>
-        )}
-      </View>
-      <Text numberOfLines={1} className="flex-1 text-center text-lg font-bold">
-        {title}
-      </Text>
-      <View className="w-24 items-end">
-        {!isHome && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Ir para o início"
-            onPress={() => router.navigate('/')}
-            className="rounded-lg px-2 py-1"
-          >
-            <Text className="text-base text-green-700">⌂ Início</Text>
-          </Pressable>
-        )}
+      <View className="mx-auto h-16 w-full max-w-5xl flex-row items-center px-5">
+        <View className="flex-1 items-start">
+          {!isHome && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Voltar"
+              onPress={back}
+              hitSlop={8}
+              className="flex-row items-center gap-1.5 rounded-lg py-1"
+            >
+              <ChevronLeftIcon color={dark ? MUTED : '#15803D'} />
+              <Text className={`text-sm ${dark ? 'text-muted hover:text-fg' : 'text-green-700'} ${fontSans}`}>Voltar</Text>
+            </Pressable>
+          )}
+        </View>
+        <Text numberOfLines={1} className={`font-semibold tracking-tight ${dark ? 'text-fg' : 'text-lg text-gray-900'} ${fontSans}`}>
+          {title}
+        </Text>
+        <View className="flex-1 items-end">
+          {!isHome && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Ir para o início"
+              onPress={() => router.navigate('/')}
+              className={`h-9 w-9 items-center justify-center rounded-xl border ${dark ? 'border-line' : 'border-gray-200'}`}
+            >
+              <HomeIcon size={18} color={dark ? MUTED : '#15803D'} />
+            </Pressable>
+          )}
+        </View>
       </View>
     </View>
   );
@@ -93,7 +107,7 @@ export function BottomNav() {
 
   const items = isAdmin ? [...ITEMS, ADMIN_ITEM] : ITEMS;
   // Fora da home as telas ainda são claras; a faixa atrás da pílula acompanha o fundo.
-  const behind = pathname === '/' ? 'bg-ink' : 'bg-white';
+  const behind = isDarkPath(pathname) ? 'bg-ink' : 'bg-white';
 
   return (
     <View className={`px-4 pt-2 ${behind}`} style={{ paddingBottom: Math.max(insets.bottom, 16) }}>

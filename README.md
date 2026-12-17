@@ -13,8 +13,12 @@ Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e 
 - Cada usuário só vê os próprios dados, por meio de Row Level Security nas tabelas.
 
 ### Despensa
-- Cadastro, edição e remoção de itens com quantidade, unidade (`g`, `kg`, `ml`, `l`, `un`, `colher`, `xícara`) e validade opcional.
-- Lista ordenada por validade. Itens que vencem em até 3 dias, ou já vencidos, ficam destacados em laranja.
+- Cadastro, edição e remoção de itens com quantidade, unidade (`g`, `kg`, `ml`, `l`, `un`, `colher`, `xícara`) e validade opcional no formato `dd/mm/aaaa`. Tudo acontece num formulário dentro da própria tela.
+- Quantidades aceitam vírgula ou ponto decimal e aparecem no formato brasileiro (ex.: `0,85 kg`).
+- Busca por nome que ignora maiúsculas e acentos.
+- Lista ordenada por validade. Itens vencidos ficam com borda vermelha e "Vencido". Itens que vencem em até 3 dias ficam com borda âmbar e "Vence hoje", "Vence amanhã" ou "Vence em N dias".
+- Remover pede confirmação com um segundo toque.
+- Atalho **Gerar receita** para a tela de receitas.
 
 ### Perfil nutricional
 - Objetivo (`cutting`, `bulking` ou `maintenance`), metas diárias de kcal, proteína, carboidrato e gordura.

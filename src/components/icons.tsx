@@ -128,3 +128,63 @@ export function SlidersIcon({ size = 20, color = '#34E5A0', strokeWidth = 2 }: I
     </Svg>
   );
 }
+
+export function ChevronLeftIcon({ size = 18, color = '#8A9890', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="m15 18-6-6 6-6" />
+    </Svg>
+  );
+}
+
+export function ChevronDownIcon({ size = 16, color = '#8A9890', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="m6 9 6 6 6-6" />
+    </Svg>
+  );
+}
+
+export function PlusIcon({ size = 18, color = '#070B09', strokeWidth = 2.4 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="M12 5v14M5 12h14" />
+    </Svg>
+  );
+}
+
+export function SearchIcon({ size = 18, color = '#8A9890', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Circle cx="11" cy="11" r="7" />
+      <Path d="m20 20-3.5-3.5" />
+    </Svg>
+  );
+}
+
+export function PencilIcon({ size = 16, color = '#8A9890', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="M12 20h9" />
+      <Path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </Svg>
+  );
+}
+
+export function TrashIcon({ size = 16, color = '#8A9890', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="M3 6h18" />
+      <Path d="M8 6V4h8v2" />
+      <Path d="M19 6l-1 14H6L5 6" />
+    </Svg>
+  );
+}
+
+export function XIcon({ size = 16, color = '#8A9890', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="M18 6 6 18M6 6l12 12" />
+    </Svg>
+  );
+}
