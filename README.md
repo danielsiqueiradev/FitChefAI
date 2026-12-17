@@ -26,7 +26,13 @@ Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e 
 - Metas diárias de kcal, proteína, carboidrato e gordura.
 - **Sugerir metas** a partir do peso atual (30–300 kg). Por kg de peso: cutting usa 26 kcal, 2,2 g de proteína e 0,8 g de gordura; bulking usa 38 kcal, 2,0 g e 1,0 g; manutenção usa 32 kcal, 1,8 g e 0,9 g. O carboidrato fica com as calorias que sobram. O peso é salvo no perfil.
 - Resumo ao vivo com a distribuição das calorias entre os macros (proteína e carbo a 4 kcal/g, gordura a 9 kcal/g) e um aviso quando a soma fica mais de 5% acima ou abaixo da meta.
+- **Peso e altura** com cálculo de **IMC** (peso ÷ altura²) e a faixa da OMS (abaixo do peso, peso normal, sobrepeso, obesidade).
+- **Acompanhamento de peso**: cada vez que você salva o peso, o app registra um ponto no dia (um por dia; salvar de novo no mesmo dia atualiza) e desenha um gráfico de linha da evolução por data.
 - Lista de restrições alimentares (alergias, intolerâncias e alimentos rejeitados). Receitas que contêm um item restrito são descartadas.
+
+### Diário
+- Aba própria com o seu consumo por dia: as receitas marcadas como feitas aparecem agrupadas pela data em que foram cozinhadas, da mais recente para a mais antiga.
+- Cada dia traz o total de macros (kcal, proteína, carboidrato e gordura) somado das receitas feitas naquele dia, e a seção abre e fecha na setinha.
 
 ### Geração de receitas com IA
 - Nove tipos de refeição: café da manhã, colação, almoço, lanche, jantar, ceia, pré-treino, pós-treino e sobremesa. A colação é a refeição leve entre o café da manhã e o almoço, e a ceia é o lanche leve após o jantar. Em sobremesa, a IA cria doces fitness (porção pequena, pouco açúcar e mais proteína quando possível) e nunca sugere prato salgado.

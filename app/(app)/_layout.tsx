@@ -6,6 +6,7 @@ const TITLES: Record<string, string> = {
   index: 'FitChef AI',
   pantry: 'Despensa',
   recipes: 'Receitas',
+  diario: 'Diário',
   profile: 'Perfil',
   'ai-settings': 'Configurar IA',
   shopping: 'Lista de compras',

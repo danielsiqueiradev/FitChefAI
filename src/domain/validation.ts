@@ -105,11 +105,21 @@ export function validateProfileInput(input: unknown): ValidationResult<Nutrition
     }
   }
 
+  let height_cm: number | null = null;
+  if (input.height_cm !== undefined && input.height_cm !== null) {
+    if (typeof input.height_cm === 'number' && Number.isFinite(input.height_cm) && input.height_cm >= 100 && input.height_cm <= 250) {
+      height_cm = Math.round(input.height_cm * 10) / 10;
+    } else {
+      errors.push('A altura deve estar entre 100 e 250 cm.');
+    }
+  }
+
   if (errors.length > 0) return { ok: false, errors };
   return {
     ok: true,
     value: {
       weight_kg,
+      height_cm,
       goal: input.goal as Goal,
       daily_kcal_target: input.daily_kcal_target as number,
       protein_target_g: input.protein_target_g as number,

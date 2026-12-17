@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { GOALS } from './types';
 import { validateProfileInput } from './validation';
-import { macroCheck, macroSplit, suggestTargets } from './profile-view';
+import { computeBmi, macroCheck, macroSplit, suggestTargets, weightSeries } from './profile-view';
 
 describe('suggestTargets', () => {
   it('usa os números do design (78 kg)', () => {
@@ -63,5 +63,51 @@ describe('validateProfileInput: peso', () => {
     expect(validateProfileInput(base)).toMatchObject({ ok: true, value: { weight_kg: null } });
     expect(validateProfileInput({ ...base, weight_kg: 78.25 })).toMatchObject({ ok: true, value: { weight_kg: 78.3 } });
     expect(validateProfileInput({ ...base, weight_kg: 10 }).ok).toBe(false);
+  });
+
+  it('altura é opcional e precisa estar entre 100 e 250 cm', () => {
+    expect(validateProfileInput(base)).toMatchObject({ ok: true, value: { height_cm: null } });
+    expect(validateProfileInput({ ...base, height_cm: 180.26 })).toMatchObject({ ok: true, value: { height_cm: 180.3 } });
+    expect(validateProfileInput({ ...base, height_cm: 90 }).ok).toBe(false);
+    expect(validateProfileInput({ ...base, height_cm: 300 }).ok).toBe(false);
+  });
+});
+
+describe('computeBmi', () => {
+  it('80 kg / 180 cm dá 24,7 (peso normal)', () => {
+    expect(computeBmi(80, 180)).toEqual({ value: 24.7, category: 'normal', label: 'Peso normal' });
+  });
+
+  it('retorna null fora dos limites', () => {
+    expect(computeBmi(29, 170)).toBeNull();
+    expect(computeBmi(301, 170)).toBeNull();
+    expect(computeBmi(70, 99)).toBeNull();
+    expect(computeBmi(70, 251)).toBeNull();
+    expect(computeBmi(NaN, 170)).toBeNull();
+  });
+
+  it('classifica nas faixas da OMS', () => {
+    expect(computeBmi(50, 170)?.category).toBe('underweight'); // 17,3
+    expect(computeBmi(53.5, 170)?.category).toBe('normal'); // 18,5
+    expect(computeBmi(72, 170)?.category).toBe('normal'); // 24,9
+    expect(computeBmi(72.2, 170)?.category).toBe('overweight'); // 25,0
+    expect(computeBmi(86.7, 170)?.category).toBe('obese'); // 30,0
+    expect(computeBmi(100, 170)?.label).toBe('Obesidade');
+  });
+});
+
+describe('weightSeries', () => {
+  it('ordena por dia crescente', () => {
+    expect(
+      weightSeries([
+        { day: '2025-03-02', weight_kg: 79 },
+        { day: '2025-03-01', weight_kg: 80 },
+        { day: '2025-03-03', weight_kg: 78.5 },
+      ]),
+    ).toEqual([
+      { day: '2025-03-01', weight: 80 },
+      { day: '2025-03-02', weight: 79 },
+      { day: '2025-03-03', weight: 78.5 },
+    ]);
   });
 });

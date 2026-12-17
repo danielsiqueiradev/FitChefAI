@@ -62,9 +62,8 @@ describe('visibleRecipes', () => {
     base({ id: '3', title: 'Feijão tropeiro', ingredients: [ing('Feijão', 'c')] }),
   ];
 
-  it('filtra por salvas, feitas e etiqueta', () => {
+  it('filtra por salvas e etiqueta', () => {
     expect(visibleRecipes(list, 'Salvas', '').map((r) => r.id)).toEqual(['1']);
-    expect(visibleRecipes(list, 'Feitas', '').map((r) => r.id)).toEqual(['2']);
     expect(visibleRecipes(list, 'Rápida', '').map((r) => r.id)).toEqual(['2']);
   });
 

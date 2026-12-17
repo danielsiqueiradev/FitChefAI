@@ -34,4 +34,6 @@ export interface NutritionProfileInput {
   restrictions: string[];
   /** Peso atual em kg (opcional), usado para sugerir metas. */
   weight_kg?: number | null;
+  /** Altura em cm (opcional), usada no IMC. */
+  height_cm?: number | null;
 }

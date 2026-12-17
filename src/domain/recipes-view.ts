@@ -98,7 +98,7 @@ export function recipeTags(r: Pick<SavedRecipe, 'meal_type' | 'prep_time_minutes
   return tags;
 }
 
-export const FILTERS = ['Todas', 'Salvas', 'Feitas', TAG_MEALPREP, TAG_HIGH_PROTEIN, TAG_LOW_CARB, TAG_QUICK] as const;
+export const FILTERS = ['Todas', 'Salvas', TAG_MEALPREP, TAG_HIGH_PROTEIN, TAG_LOW_CARB, TAG_QUICK] as const;
 export type RecipeFilter = (typeof FILTERS)[number];
 
 /** Aplica o filtro selecionado e a busca (título ou ingrediente, sem acentos). */
@@ -110,9 +110,7 @@ export function visibleRecipes(list: SavedRecipe[], filter: RecipeFilter, query:
         ? true
         : filter === 'Salvas'
           ? r.is_favorite
-          : filter === 'Feitas'
-            ? r.cooked_at != null
-            : recipeTags(r).includes(filter);
+          : recipeTags(r).includes(filter);
     if (!byFilter) return false;
     if (!q) return true;
     return normalize(r.title).includes(q) || r.ingredients.some((i) => normalize(i.name).includes(q));

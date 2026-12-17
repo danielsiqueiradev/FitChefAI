@@ -23,6 +23,39 @@ export const goalLabel = (g: Goal) => GOAL_PRESETS.find((p) => p.id === g)?.labe
 export const MIN_WEIGHT_KG = 30;
 export const MAX_WEIGHT_KG = 300;
 
+export const MIN_HEIGHT_CM = 100;
+export const MAX_HEIGHT_CM = 250;
+
+export interface Bmi {
+  value: number;
+  category: 'underweight' | 'normal' | 'overweight' | 'obese';
+  label: string;
+}
+
+/** IMC (faixas da OMS). Peso fora de 30–300 kg ou altura fora de 100–250 cm: null. */
+export function computeBmi(weightKg: number, heightCm: number): Bmi | null {
+  if (!Number.isFinite(weightKg) || weightKg < MIN_WEIGHT_KG || weightKg > MAX_WEIGHT_KG) return null;
+  if (!Number.isFinite(heightCm) || heightCm < MIN_HEIGHT_CM || heightCm > MAX_HEIGHT_CM) return null;
+  const m = heightCm / 100;
+  const value = Math.round((weightKg / (m * m)) * 10) / 10;
+  if (value < 18.5) return { value, category: 'underweight', label: 'Abaixo do peso' };
+  if (value < 25) return { value, category: 'normal', label: 'Peso normal' };
+  if (value < 30) return { value, category: 'overweight', label: 'Sobrepeso' };
+  return { value, category: 'obese', label: 'Obesidade' };
+}
+
+export interface WeightPoint {
+  day: string;
+  weight: number;
+}
+
+/** Série do gráfico de peso: ordenada por dia, do mais antigo ao mais recente. */
+export function weightSeries(logs: { day: string; weight_kg: number }[]): WeightPoint[] {
+  return [...logs]
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
+    .map((l) => ({ day: l.day, weight: l.weight_kg }));
+}
+
 export interface Targets {
   kcal: number;
   protein_g: number;

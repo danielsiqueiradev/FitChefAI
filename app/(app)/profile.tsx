@@ -3,11 +3,12 @@ import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, useWin
 import type { Goal, NutritionProfileInput } from '../../src/domain';
 import { avatarInitial, firstName, formatInt } from '../../src/domain/home';
 import { parseQuantity } from '../../src/domain/pantry-view';
-import { GOAL_PRESETS, goalLabel, macroCheck, macroSplit, suggestTargets } from '../../src/domain/profile-view';
+import { GOAL_PRESETS, computeBmi, goalLabel, macroCheck, macroSplit, suggestTargets, weightSeries } from '../../src/domain/profile-view';
+import { WeightChart } from '../../src/components/WeightChart';
 import { LogOutIcon, PlusIcon, SparkIcon, XIcon } from '../../src/components/icons';
 import { GLOW, GridBackground, Rise } from '../../src/components/motion';
 import { signOut } from '../../src/services/auth';
-import { getProfile, saveProfile, type SaveProfileResult } from '../../src/services/profile';
+import { getProfile, getWeightLogs, saveProfile, type SaveProfileResult } from '../../src/services/profile';
 import { supabase } from '../../src/services/supabase';
 import { fontMono, fontSans } from '../../src/theme/fonts';
 
@@ -16,9 +17,12 @@ const MINT = '#34E5A0';
 const DANGER = '#FF7A7A';
 const MUTED = '#8A9890';
 
+type WeightLog = { day: string; weight_kg: number };
+
 export interface ProfileApi {
   load(): Promise<{ profile: NutritionProfileInput | null; name: string | null; email: string | null }>;
   save(input: NutritionProfileInput): Promise<SaveProfileResult>;
+  loadWeightLogs(): Promise<WeightLog[]>;
   signOut(): Promise<void>;
 }
 
@@ -32,6 +36,7 @@ const supabaseApi: ProfileApi = {
     };
   },
   save: (input) => saveProfile(input),
+  loadWeightLogs: () => getWeightLogs(),
   signOut: () => signOut(),
 };
 
@@ -98,6 +103,8 @@ export function ProfileView({ api }: { api: ProfileApi }) {
   const [account, setAccount] = useState<{ name: string | null; email: string | null }>({ name: null, email: null });
   const [goal, setGoal] = useState<Goal>('maintenance');
   const [weight, setWeight] = useState('');
+  const [height, setHeight] = useState('');
+  const [logs, setLogs] = useState<WeightLog[]>([]);
   const [kcal, setKcal] = useState('');
   const [protein, setProtein] = useState('');
   const [carbs, setCarbs] = useState('');
@@ -111,12 +118,17 @@ export function ProfileView({ api }: { api: ProfileApi }) {
 
   useEffect(() => {
     api
+      .loadWeightLogs()
+      .then(setLogs)
+      .catch(() => setLogs([]));
+    api
       .load()
       .then(({ profile, name, email }) => {
         setAccount({ name, email });
         if (!profile) return;
         setGoal(profile.goal);
         setWeight(toText(profile.weight_kg));
+        setHeight(toText(profile.height_cm));
         setKcal(toText(profile.daily_kcal_target));
         setProtein(toText(profile.protein_target_g));
         setCarbs(toText(profile.carbs_target_g));
@@ -165,6 +177,8 @@ export function ProfileView({ api }: { api: ProfileApi }) {
     if (![values.p, values.c, values.f].every((v) => v >= 0)) local.push('Preencha proteína, carboidratos e gorduras.');
     const w = weight.trim() === '' ? null : parseQuantity(weight);
     if (w !== null && !(w >= 30 && w <= 300)) local.push('O peso deve estar entre 30 e 300 kg.');
+    const h = height.trim() === '' ? null : parseQuantity(height);
+    if (h !== null && !(h >= 100 && h <= 250)) local.push('A altura deve estar entre 100 e 250 cm.');
     if (local.length) {
       setErrors(local);
       return;
@@ -174,6 +188,7 @@ export function ProfileView({ api }: { api: ProfileApi }) {
     const result = await api.save({
       goal,
       weight_kg: w,
+      height_cm: h,
       daily_kcal_target: k,
       protein_target_g: values.p,
       carbs_target_g: values.c,
@@ -181,8 +196,10 @@ export function ProfileView({ api }: { api: ProfileApi }) {
       restrictions,
     });
     setSaving(false);
-    if (result.ok) setStatus('Perfil salvo.');
-    else setErrors(result.errors);
+    if (result.ok) {
+      setStatus('Perfil salvo.');
+      api.loadWeightLogs().then(setLogs).catch(() => {});
+    } else setErrors(result.errors);
   }
 
   if (loading) {
@@ -207,6 +224,11 @@ export function ProfileView({ api }: { api: ProfileApi }) {
       : check.tone === 'off'
         ? `Os macros somam ${formatInt(split.total)} kcal, ${formatInt(Math.abs(check.diff))} kcal ${check.diff > 0 ? 'acima' : 'abaixo'} da meta.`
         : 'Preencha as metas para ver o resumo.';
+  const bmi = computeBmi(num(weight), num(height));
+  const bmiTone = !bmi ? 'text-muted' : bmi.category === 'normal' ? 'text-mint' : bmi.category === 'obese' ? 'text-danger' : 'text-warn';
+  const points = weightSeries(logs);
+  const contentWidth = Math.min(width, 1024) - 40;
+  const chartWidth = Math.max(240, Math.min(md ? Math.floor(((contentWidth - 24) * 3) / 5) - 48 : contentWidth - 42, 640));
   const show = (s: string) => (num(s) > 0 ? formatInt(num(s)) : '—');
 
   const goalCards = (
@@ -355,29 +377,50 @@ export function ProfileView({ api }: { api: ProfileApi }) {
               <Card className="gap-5">
                 <CardTitle title="Metas diárias" subtitle="Preencha manualmente ou gere a partir do seu peso." />
 
-                <View className={`gap-3 rounded-2xl border border-mint/30 bg-mint-soft p-4 ${sm ? 'flex-row items-end' : ''}`}>
-                  <NumberField
-                    label="Peso atual"
-                    suffix="kg"
-                    placeholder="78"
-                    value={weight}
-                    onChangeText={(t) => {
-                      setWeight(t);
-                      setWeightError(null);
-                    }}
-                    onSubmitEditing={suggest}
-                    className={sm ? 'flex-1' : undefined}
-                  />
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={suggest}
-                    className="h-12 flex-row items-center justify-center gap-2 rounded-xl border border-mint/40 px-4 hover:bg-mint"
-                  >
-                    <SparkIcon size={16} color={MINT} />
-                    <Text className={`text-sm font-semibold text-mint ${fontSans}`}>Sugerir metas</Text>
-                  </Pressable>
+                <View className="gap-3 rounded-2xl border border-mint/30 bg-mint-soft p-4">
+                  <View className={sm ? 'flex-row items-end gap-3' : 'gap-3'}>
+                    <NumberField
+                      label="Peso atual"
+                      suffix="kg"
+                      placeholder="78"
+                      value={weight}
+                      onChangeText={(t) => {
+                        setWeight(t);
+                        setWeightError(null);
+                      }}
+                      onSubmitEditing={suggest}
+                      className={sm ? 'flex-1' : undefined}
+                    />
+                    <NumberField
+                      label="Altura"
+                      suffix="cm"
+                      placeholder="175"
+                      value={height}
+                      onChangeText={setHeight}
+                      className={sm ? 'flex-1' : undefined}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={suggest}
+                      className="h-12 flex-row items-center justify-center gap-2 rounded-xl border border-mint/40 px-4 hover:bg-mint"
+                    >
+                      <SparkIcon size={16} color={MINT} />
+                      <Text className={`text-sm font-semibold text-mint ${fontSans}`}>Sugerir metas</Text>
+                    </Pressable>
+                  </View>
                 </View>
                 {weightError && <Text className={`-mt-2 text-sm text-danger ${fontSans}`}>{weightError}</Text>}
+
+                {bmi ? (
+                  <View accessibilityRole="text" className="flex-row items-center gap-2 rounded-2xl border border-line bg-surface p-4">
+                    <Text className={`text-sm text-muted ${fontSans}`}>IMC</Text>
+                    <Text className={`text-lg font-semibold ${bmiTone} ${fontMono}`}>{bmi.value.toFixed(1).replace('.', ',')}</Text>
+                    <Text className={`text-sm text-muted ${fontSans}`}>·</Text>
+                    <Text className={`text-sm font-medium ${bmiTone} ${fontSans}`}>{bmi.label}</Text>
+                  </View>
+                ) : (
+                  <Text className={`text-xs text-muted ${fontSans}`}>Informe peso e altura para ver seu IMC.</Text>
+                )}
 
                 <View className="flex-row flex-wrap gap-4">
                   <NumberField label="Calorias diárias" suffix="kcal" big placeholder="2200" value={kcal} onChangeText={setKcal} className="w-full" />
@@ -385,6 +428,24 @@ export function ProfileView({ api }: { api: ProfileApi }) {
                   <NumberField label="Carboidratos" suffix="g" placeholder="240" value={carbs} onChangeText={setCarbs} className={sm ? 'basis-[46%] flex-grow' : 'w-full'} />
                   <NumberField label="Gorduras" suffix="g" placeholder="70" value={fat} onChangeText={setFat} className="w-full" />
                 </View>
+              </Card>
+            </Rise>
+
+            <Rise duration={500} delay={115}>
+              <Card>
+                <CardTitle title="Acompanhamento de peso" />
+                {points.length === 0 ? (
+                  <Text className={`text-sm leading-relaxed text-muted ${fontSans}`}>
+                    Seu histórico de peso aparece aqui conforme você salva seu peso.
+                  </Text>
+                ) : (
+                  <View className="items-center">
+                    <WeightChart points={points} width={chartWidth} />
+                  </View>
+                )}
+                {points.length === 1 && (
+                  <Text className={`text-xs leading-relaxed text-muted ${fontSans}`}>Salve seu peso em outro dia para ver a evolução.</Text>
+                )}
               </Card>
             </Rise>
 

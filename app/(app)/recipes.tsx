@@ -4,7 +4,6 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, Text, TextInput, View,
 import { relativeDay, startOfLocalDayIso } from '../../src/domain/home';
 import {
   FILTERS,
-  groupByCookedDay,
   groupByMeal,
   ingredientAmount,
   pantryMatch,
@@ -17,6 +16,7 @@ import {
 } from '../../src/domain/recipes-view';
 import { ArrowRightIcon, BookmarkIcon, CheckIcon, ChefHatIcon, ChevronDownIcon, PlusIcon, SearchIcon, SparkIcon, StarIcon, XIcon } from '../../src/components/icons';
 import { CookingMode } from '../../src/components/CookingMode';
+import { Macros, RecipeCard } from '../../src/components/RecipeCard';
 import { REVIEW_MAX, scaleFactor, scaleQuantity, servingOptions, validateRating } from '../../src/domain/cooking';
 import { GLOW, GridBackground, Rise } from '../../src/components/motion';
 import { getAiPreferences } from '../../src/services/aiPreferences';
@@ -170,35 +170,6 @@ function generateNotice(
   if (result.reason) return noticeFor('generate', result.reason, ctx);
   if (result.recipes.length === 0) return noticeFor('generate', 'no_recipes', ctx);
   return null;
-}
-
-type Tone = 'primary' | 'accent' | 'base';
-
-function MacroCell({ label, value, unit, tone, large }: { label: string; value: number; unit: string; tone: Tone; large?: boolean }) {
-  const box = tone === 'primary' ? 'bg-mint' : tone === 'accent' ? 'border border-mint/40 bg-mint-soft' : 'border border-line bg-surface';
-  const labelColor = tone === 'primary' ? 'text-ink/70' : tone === 'accent' ? 'text-mint' : 'text-muted';
-  return (
-    <View className={`min-w-0 flex-1 gap-1 ${large ? 'rounded-2xl p-4' : 'rounded-xl p-2.5'} ${box}`}>
-      <Text numberOfLines={1} className={`text-[10px] font-semibold uppercase tracking-wider ${labelColor} ${fontSans}`}>
-        {label}
-      </Text>
-      <Text numberOfLines={1} className={`font-semibold ${large ? 'text-2xl' : 'text-base'} ${tone === 'primary' ? 'text-ink' : 'text-fg'} ${fontMono}`}>
-        {Math.round(value)}
-        {unit ? <Text className={`text-xs ${tone === 'primary' ? 'text-ink/60' : 'text-muted'}`}>{unit}</Text> : null}
-      </Text>
-    </View>
-  );
-}
-
-function Macros({ r, large }: { r: SavedRecipe; large?: boolean }) {
-  return (
-    <View className={`flex-row ${large ? 'flex-wrap gap-3' : 'gap-2'}`} accessibilityLabel="Macros por porção">
-      <MacroCell label="Kcal" value={r.macros.kcal} unit="" tone="primary" large={large} />
-      <MacroCell label="Prot" value={r.macros.protein_g} unit="g" tone="accent" large={large} />
-      <MacroCell label="Carbo" value={r.macros.carbs_g} unit="g" tone="base" large={large} />
-      <MacroCell label="Gord" value={r.macros.fat_g} unit="g" tone="base" large={large} />
-    </View>
-  );
 }
 
 function Toggle({ value }: { value: boolean }) {
@@ -621,82 +592,6 @@ function GeneratePanel({
                       ? 'Salvar esses itens'
                       : 'Gerar receitas'}
           </Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-
-function RecipeCard({
-  r,
-  basis,
-  now,
-  match,
-  onToggleFavorite,
-  onOpen,
-}: {
-  r: SavedRecipe;
-  basis: string;
-  now: Date;
-  match: { have: number; total: number };
-  onToggleFavorite: () => void;
-  onOpen: () => void;
-}) {
-  const tags = recipeTags(r);
-  return (
-    <View className={`${basis} gap-5 rounded-3xl border border-line bg-surface p-5 hover:border-mint/40`}>
-      <View className="flex-row items-start justify-between gap-3">
-        <View className="min-w-0 flex-1 gap-1">
-          <Text className={`text-xs text-muted ${fontMono}`}>{recipeMeta(r, relativeDay(r.created_at, now))}</Text>
-          <Text accessibilityRole="header" className={`text-lg font-semibold tracking-tight text-fg ${fontSans}`}>
-            {r.title}
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: r.is_favorite }}
-          accessibilityLabel={`${r.is_favorite ? 'Remover dos salvos' : 'Salvar'}: ${r.title}`}
-          onPress={onToggleFavorite}
-          className={`h-9 w-9 items-center justify-center rounded-xl border ${r.is_favorite ? 'border-mint/40 bg-mint-soft' : 'border-line hover:border-mint/40'}`}
-        >
-          <BookmarkIcon color={r.is_favorite ? MINT : MUTED} filled={r.is_favorite} />
-        </Pressable>
-      </View>
-
-      {(tags.length > 0 || r.cooked_at) && (
-        <View className="flex-row flex-wrap gap-2" accessibilityLabel="Categorias">
-          {r.cooked_at && (
-            <View className="flex-row items-center gap-1 rounded-lg border border-mint/40 bg-mint-soft px-2.5 py-1">
-              <CheckIcon size={12} />
-              <Text className={`text-xs text-mint ${fontSans}`}>Feita</Text>
-            </View>
-          )}
-          {r.rating ? (
-            <View
-              accessibilityLabel={`Nota ${r.rating} de 5`}
-              className="flex-row items-center gap-1 rounded-lg border border-warn/40 bg-warn-soft px-2.5 py-1"
-            >
-              <StarIcon size={12} filled />
-              <Text className={`text-xs font-semibold text-warn ${fontMono}`}>{r.rating}</Text>
-            </View>
-          ) : null}
-          {tags.map((t) => (
-            <View key={t} className="rounded-lg border border-line px-2.5 py-1">
-              <Text className={`text-xs text-fg/80 ${fontSans}`}>{t}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-
-      <Macros r={r} />
-
-      <View className="flex-row items-center justify-between gap-3 border-t border-line pt-4">
-        <Text className={`min-w-0 flex-1 text-xs text-muted ${fontSans}`}>
-          {match.total > 0 ? `${match.have} de ${match.total} ingredientes na despensa` : 'Só itens básicos'}
-        </Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Ver receita: ${r.title}`} onPress={onOpen} className="flex-row items-center gap-1 py-1 hover:gap-2">
-          <Text className={`text-sm font-medium text-mint ${fontSans}`}>Ver receita</Text>
-          <ArrowRightIcon size={16} color={MINT} strokeWidth={2} />
         </Pressable>
       </View>
     </View>
@@ -1330,9 +1225,6 @@ export function RecipesView({
 
   const visible = useMemo(() => visibleRecipes(recipes ?? [], filter, query), [recipes, filter, query]);
   const groups = useMemo(() => groupByMeal(visible), [visible]);
-  // No filtro "Feitas", agrupa pelo dia em que a receita foi cozinhada, com o total de macros do dia.
-  const byDay = filter === 'Feitas';
-  const dayGroups = useMemo(() => (byDay ? groupByCookedDay(visible, now) : []), [byDay, visible, now]);
   const open = recipes?.find((r) => r.id === openId) ?? null;
 
   function patch(id: string, changes: Partial<SavedRecipe>) {
@@ -1447,70 +1339,6 @@ export function RecipesView({
           {recipes === null ? (
             <View className="items-center py-10">
               <ActivityIndicator color={MINT} />
-            </View>
-          ) : byDay && dayGroups.length > 0 ? (
-            <View className="gap-8">
-              {dayGroups.map((g) => {
-                const isOpen = !collapsed.has(g.key);
-                return (
-                  <View key={g.key} className="gap-4">
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{ expanded: isOpen }}
-                      accessibilityLabel={`${g.label}, ${g.recipes.length} ${g.recipes.length === 1 ? 'receita feita' : 'receitas feitas'}, ${g.totals.kcal} kcal`}
-                      accessibilityHint={isOpen ? 'Toque para recolher' : 'Toque para expandir'}
-                      onPress={() => toggleGroup(g.key)}
-                      className="gap-3 rounded-2xl border border-line bg-surface p-4"
-                    >
-                      <View className="flex-row items-center gap-3">
-                        <Text accessibilityRole="header" className={`text-sm font-semibold uppercase tracking-wider text-fg/80 ${fontSans}`}>
-                          {g.label}
-                        </Text>
-                        <View className="h-px flex-1 bg-line" />
-                        <Text className={`text-xs text-muted ${fontMono}`}>
-                          {g.recipes.length} {g.recipes.length === 1 ? 'receita' : 'receitas'}
-                        </Text>
-                        <View style={{ transform: [{ rotate: isOpen ? '0deg' : '-90deg' }] }}>
-                          <ChevronDownIcon size={18} color="#CFE8DD" />
-                        </View>
-                      </View>
-                      <View className="flex-row flex-wrap gap-x-5 gap-y-1">
-                        {(
-                          [
-                            [g.totals.kcal, 'kcal', ''],
-                            [g.totals.protein_g, 'Proteína', 'g'],
-                            [g.totals.carbs_g, 'Carbo', 'g'],
-                            [g.totals.fat_g, 'Gordura', 'g'],
-                          ] as const
-                        ).map(([value, label, unit]) => (
-                          <View key={label} className="flex-row items-baseline gap-1">
-                            <Text className={`text-base font-semibold text-mint ${fontMono}`}>
-                              {value}
-                              {unit ? <Text className="text-xs text-mint/70">{unit}</Text> : null}
-                            </Text>
-                            <Text className={`text-xs text-muted ${fontSans}`}>{label}</Text>
-                          </View>
-                        ))}
-                      </View>
-                    </Pressable>
-                    {isOpen && (
-                      <View className="flex-row flex-wrap gap-4" accessibilityLabel={`Receitas feitas · ${g.label}`}>
-                        {g.recipes.map((r) => (
-                          <RecipeCard
-                            key={r.id}
-                            r={r}
-                            basis={basis}
-                            now={now}
-                            match={pantryMatch(r, pantry)}
-                            onToggleFavorite={() => toggleFavorite(r)}
-                            onOpen={() => setOpenId(r.id)}
-                          />
-                        ))}
-                      </View>
-                    )}
-                  </View>
-                );
-              })}
             </View>
           ) : visible.length > 0 ? (
             <View className="gap-8">

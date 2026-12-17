@@ -112,6 +112,15 @@ export function BookIcon({ size = 20, color = '#34E5A0', strokeWidth = 2 }: Icon
   );
 }
 
+export function CalendarIcon({ size = 20, color = '#34E5A0', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Rect x="3" y="4" width="18" height="18" rx="2" />
+      <Path d="M16 2v4M8 2v4M3 10h18" />
+    </Svg>
+  );
+}
+
 export function UserIcon({ size = 20, color = '#34E5A0', strokeWidth = 2 }: IconProps) {
   return (
     <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fontSans } from '../theme/fonts';
-import { BookIcon, ChevronLeftIcon, HomeIcon, PantryIcon, SparkIcon, UserIcon } from './icons';
+import { BookIcon, CalendarIcon, ChevronLeftIcon, HomeIcon, PantryIcon, SparkIcon, UserIcon } from './icons';
 
 type TopBarProps = {
   title: string;
@@ -12,7 +12,7 @@ type TopBarProps = {
 };
 
 /** Telas que já usam o tema escuro dos novos designs. As demais continuam claras. */
-const DARK_PATHS = ['/', '/pantry', '/profile', '/ai-settings', '/recipes', '/shopping'];
+const DARK_PATHS = ['/', '/pantry', '/profile', '/ai-settings', '/recipes', '/diario', '/shopping'];
 export const isDarkPath = (pathname: string) => DARK_PATHS.includes(pathname);
 
 /** Barra superior: Voltar, título da tela e atalho para o Início. */
@@ -86,6 +86,7 @@ const ITEMS: NavItem[] = [
     match: (p) => p.startsWith('/pantry') || p.startsWith('/shopping'),
   },
   { href: '/recipes', label: 'Receitas', Icon: ({ color }) => <BookIcon color={color} />, match: (p) => p.startsWith('/recipes') },
+  { href: '/diario', label: 'Diário', Icon: ({ color }) => <CalendarIcon color={color} />, match: (p) => p.startsWith('/diario') },
   { href: '/profile', label: 'Perfil', Icon: ({ color }) => <UserIcon color={color} />, match: (p) => p.startsWith('/profile') },
 ];
 
