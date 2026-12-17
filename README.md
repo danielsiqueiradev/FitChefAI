@@ -32,6 +32,7 @@ Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e 
 
 ### Diário
 - Aba própria com o seu consumo por dia: as receitas marcadas como feitas aparecem agrupadas pela data em que foram cozinhadas, da mais recente para a mais antiga.
+- Cada card de receita tem um **"x" para excluir**: o primeiro toque pede confirmação ("Excluir?") e o segundo apaga a receita. Vale nas telas de Receitas e Diário.
 - Cada dia traz o total de macros (kcal, proteína, carboidrato e gordura) somado das receitas feitas naquele dia, e a seção abre e fecha na setinha.
 
 ### Geração de receitas com IA

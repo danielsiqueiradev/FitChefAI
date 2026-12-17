@@ -6,7 +6,7 @@ import { GridBackground, Rise } from '../../src/components/motion';
 import { RecipeCard } from '../../src/components/RecipeCard';
 import { startOfLocalDayIso } from '../../src/domain/home';
 import { groupByCookedDay, pantryMatch, sumMacros, type SavedRecipe } from '../../src/domain/recipes-view';
-import { activePantryIds, listRecipes, setFavorite } from '../../src/services/recipes';
+import { activePantryIds, deleteRecipe, listRecipes, setFavorite } from '../../src/services/recipes';
 import { fontMono, fontSans } from '../../src/theme/fonts';
 
 const MINT = '#34E5A0';
@@ -93,6 +93,17 @@ export default function DiarioScreen() {
     }
   }
 
+  async function removeRecipe(r: SavedRecipe) {
+    const prev = recipes;
+    setRecipes((cur) => (cur ?? []).filter((x) => x.id !== r.id));
+    try {
+      await deleteRecipe(r.id);
+    } catch {
+      setRecipes(prev);
+      setError('Não foi possível excluir a receita. Tente de novo.');
+    }
+  }
+
   const basis = md ? 'basis-[48%] flex-grow min-w-0' : 'w-full';
 
   return (
@@ -164,6 +175,7 @@ export default function DiarioScreen() {
                             match={pantryMatch(r, pantry)}
                             onToggleFavorite={() => toggleFavorite(r)}
                             onOpen={() => router.navigate({ pathname: '/recipes', params: { open: r.id } })}
+                            onDelete={() => removeRecipe(r)}
                           />
                         ))}
                       </View>

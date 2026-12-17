@@ -243,6 +243,12 @@ export async function setFavorite(id: string, favorite: boolean): Promise<void> 
   if (error) throw new Error(error.message);
 }
 
+/** Exclui uma receita gerada. A RLS só deixa apagar as próprias. */
+export async function deleteRecipe(id: string): Promise<void> {
+  const { error } = await supabase.from('generated_recipes').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
 /** Ids dos itens ativos da despensa, para mostrar "X de Y ingredientes na despensa". */
 export async function activePantryIds(): Promise<Set<string>> {
   const { data, error } = await supabase.from('pantry_items').select('id').is('archived_at', null).gt('quantity', 0);

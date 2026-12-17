@@ -41,6 +41,7 @@ import { consumeRecipe, type ConsumeResult } from '../../src/services/consumptio
 import {
   MEAL_TYPES,
   activePantryIds,
+  deleteRecipe,
   generateRecipes,
   getAiUsageToday,
   listRecipes,
@@ -74,6 +75,7 @@ export interface RecipesApi {
   list(): Promise<SavedRecipe[]>;
   pantryIds(): Promise<Set<string>>;
   setFavorite(id: string, favorite: boolean): Promise<void>;
+  deleteRecipe(id: string): Promise<void>;
   generate(params: GenerateRecipesParams): Promise<GenerateRecipesResult>;
   consume(id: string, servings?: number): Promise<ConsumeResult>;
   rate(id: string, stars: number, review: string | null): Promise<void>;
@@ -100,6 +102,7 @@ const supabaseApi: RecipesApi = {
   list: () => listRecipes(),
   pantryIds: activePantryIds,
   setFavorite,
+  deleteRecipe,
   generate: generateRecipes,
   consume: consumeRecipe,
   rate: rateRecipe,
@@ -1242,6 +1245,19 @@ export function RecipesView({
     }
   }
 
+  async function removeRecipe(r: SavedRecipe) {
+    const prev = recipes;
+    // Remoção otimista: some da lista na hora; volta se o servidor falhar.
+    setRecipes((cur) => (cur ?? []).filter((x) => x.id !== r.id));
+    if (openId === r.id) setOpenId(null);
+    try {
+      await api.deleteRecipe(r.id);
+    } catch {
+      setRecipes(prev);
+      setError('Não foi possível excluir a receita. Tente de novo.');
+    }
+  }
+
   const empty = recipes !== null && recipes.length === 0;
   const basis = md ? 'basis-[48%] flex-grow min-w-0' : 'w-full';
 
@@ -1375,6 +1391,7 @@ export function RecipesView({
                             match={pantryMatch(r, pantry)}
                             onToggleFavorite={() => toggleFavorite(r)}
                             onOpen={() => setOpenId(r.id)}
+                            onDelete={() => removeRecipe(r)}
                           />
                         ))}
                       </View>
