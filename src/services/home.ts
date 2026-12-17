@@ -1,6 +1,5 @@
 import { isNearExpiry, type NutritionProfileInput } from '../domain';
 import { firstName, startOfLocalDayIso, sumMacros, type Macros } from '../domain/home';
-import { isCurrentUserAdmin } from './admin';
 import { getProfile } from './profile';
 import { supabase } from './supabase';
 
@@ -22,15 +21,18 @@ export interface HomeData {
   nearExpiryCount: number;
   recipesCount: number;
   lastRecipe: LastRecipe | null;
-  isAdmin: boolean;
 }
 
-/** Busca tudo o que a tela inicial mostra. A RLS limita cada consulta ao usuário logado. */
+/**
+ * Busca tudo o que a tela inicial mostra. A RLS limita cada consulta ao usuário logado.
+ * Usa a sessão em cache (getSession, sem rede) em vez de getUser (que bate no servidor de
+ * Auth), e roda as consultas em paralelo, para a tela aparecer rápido depois do login.
+ */
 export async function getHomeData(now: Date = new Date()): Promise<HomeData> {
-  const { data: userData } = await supabase.auth.getUser();
-  const user = userData.user;
+  const { data: sessionData } = await supabase.auth.getSession();
+  const user = sessionData.session?.user ?? null;
 
-  const [profile, pantry, cooked, recipesCount, last, isAdmin] = await Promise.all([
+  const [profile, pantry, cooked, recipesCount, last] = await Promise.all([
     getProfile().catch(() => null),
     supabase.from('pantry_items').select('expires_at').is('archived_at', null).gt('quantity', 0),
     supabase.from('generated_recipes').select('macros').gte('cooked_at', startOfLocalDayIso(now)),
@@ -41,7 +43,6 @@ export async function getHomeData(now: Date = new Date()): Promise<HomeData> {
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
-    isCurrentUserAdmin().catch(() => false),
   ]);
 
   const pantryRows = (pantry.data ?? []) as { expires_at: string | null }[];
@@ -56,6 +57,5 @@ export async function getHomeData(now: Date = new Date()): Promise<HomeData> {
     nearExpiryCount: pantryRows.filter((r) => isNearExpiry(r.expires_at, now)).length,
     recipesCount: recipesCount.count ?? 0,
     lastRecipe: lastRow ? { ...lastRow, macros: sumMacros([lastRow.macros]) } : null,
-    isAdmin,
   };
 }

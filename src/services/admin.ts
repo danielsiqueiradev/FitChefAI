@@ -43,13 +43,11 @@ export type AdminResult<T> = { ok: true; value: T } | { ok: false; code: string;
  * conferida pela Edge Function admin-llm-config.
  */
 export async function isCurrentUserAdmin(): Promise<boolean> {
-  const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return false;
-  const { data, error } = await supabase
-    .from('app_admins')
-    .select('user_id')
-    .eq('user_id', userData.user.id)
-    .maybeSingle();
+  // getSession lê a sessão em cache (sem rede); getUser bateria no servidor de Auth.
+  const { data: sessionData } = await supabase.auth.getSession();
+  const user = sessionData.session?.user;
+  if (!user) return false;
+  const { data, error } = await supabase.from('app_admins').select('user_id').eq('user_id', user.id).maybeSingle();
   return !error && !!data;
 }
 
