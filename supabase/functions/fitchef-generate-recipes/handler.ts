@@ -30,7 +30,7 @@ import { capPantryForPrompt } from '../_shared/ai-quota.ts';
 import { buildPrompt, isNearExpiryItem } from '../_shared/prompt.ts';
 import type { PromptMacroTargets, PromptPantryItem } from '../_shared/prompt.ts';
 
-export const MEAL_TYPES = ['café da manhã', 'almoço', 'lanche', 'jantar', 'pré-treino', 'pós-treino', 'sobremesa'] as const;
+export const MEAL_TYPES = ['café da manhã', 'colação', 'almoço', 'lanche', 'jantar', 'ceia', 'pré-treino', 'pós-treino', 'sobremesa'] as const;
 export type DbMealType = (typeof MEAL_TYPES)[number];
 
 export interface GenerateRequest {

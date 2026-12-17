@@ -46,9 +46,11 @@ export const TAG_QUICK = 'Rápida';
 
 const MEAL_LABELS: Record<string, string> = {
   'café da manhã': 'Café da manhã',
+  colação: 'Colação',
   almoço: 'Almoço',
   lanche: 'Lanche',
   jantar: 'Jantar',
+  ceia: 'Ceia',
   'pré-treino': 'Pré-treino',
   'pós-treino': 'Pós-treino',
   sobremesa: 'Sobremesa',
@@ -125,7 +127,7 @@ export function visibleRecipes(list: SavedRecipe[], filter: RecipeFilter, query:
 }
 
 /** Ordem das refeições no dia, usada para ordenar os grupos. Sobremesa por último. */
-const MEAL_ORDER = ['café da manhã', 'almoço', 'lanche', 'jantar', 'pré-treino', 'pós-treino', 'sobremesa'];
+const MEAL_ORDER = ['café da manhã', 'colação', 'almoço', 'lanche', 'jantar', 'ceia', 'pré-treino', 'pós-treino', 'sobremesa'];
 
 export interface RecipeGroup {
   /** Chave da refeição (meal_type), ou null para receitas sem refeição. */

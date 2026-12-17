@@ -25,7 +25,7 @@ Premissas adotadas:
 - **Recipe_Generator**: Supabase Edge Function `fitchef-generate-recipes` que chama o LLM e valida a resposta.
 - **Recipe**: Receita gerada pelo Recipe_Generator conforme o Recipe_Schema.
 - **Recipe_Schema**: JSON Schema com `title`, `prep_time_minutes`, `difficulty`, `priority_reason`, `ingredients`, `instructions` e `macros`.
-- **Meal_Type**: Um entre `café da manhã`, `almoço`, `lanche`, `jantar`, `pré-treino`, `pós-treino`.
+- **Meal_Type**: Um entre `café da manhã`, `colação`, `almoço`, `lanche`, `jantar`, `ceia`, `pré-treino`, `pós-treino`, `sobremesa`.
 - **Almost_Mode**: Filtro que permite Recipes em que o usuário possui ao menos 80% dos ingredientes.
 - **Consumption_Service**: Função transacional no banco (`consume_recipe`) que executa a baixa de estoque.
 - **Database**: Banco PostgreSQL do Supabase com Row Level Security.

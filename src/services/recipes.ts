@@ -8,9 +8,11 @@ import { isNetworkError } from './network-error';
 
 export const MEAL_TYPES = [
   'café da manhã',
+  'colação',
   'almoço',
   'lanche',
   'jantar',
+  'ceia',
   'pré-treino',
   'pós-treino',
   'sobremesa',
