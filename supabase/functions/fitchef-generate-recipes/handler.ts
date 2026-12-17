@@ -1,7 +1,7 @@
 // Handler da Edge Function com dependências injetáveis (sem imports de Deno/supabase-js).
 // Requirements: 2.4, 3.1, 3.9, 3.10, 6.3
 import { filterRecipes } from '../_shared/recipe-filter.ts';
-import { normalizeUnits } from '../_shared/unit-normalize.ts';
+import { normalizeUnits, toSmallUnits } from '../_shared/unit-normalize.ts';
 import { sanitizeLlmRecipes } from '../_shared/llm-sanitize.ts';
 import { parseCraving, type Craving } from '../_shared/cravings.ts';
 import {
@@ -229,7 +229,8 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
       servings: servingsForMode(mode, prefs.servings),
       max_prep_minutes: maxPrepForMode(mode, prefs.max_prep_minutes),
     };
-    const promptPantry: PromptPantryItem[] = pantry.map((p) => ({ ...p }));
+    // O LLM vê a despensa em g e ml (1 kg -> 1000 g); normalizeUnits converte a resposta de volta.
+    const promptPantry: PromptPantryItem[] = toSmallUnits(pantry.map((p) => ({ ...p })));
     const prompt = buildPrompt({
       pantry: promptPantry,
       restrictions,

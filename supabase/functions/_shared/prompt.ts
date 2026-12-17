@@ -74,7 +74,7 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
     'Você é um chef e nutricionista. Gere receitas em português do Brasil e responda somente com JSON no formato do schema fornecido.',
     'Use apenas ingredientes da despensa informada, mais os itens básicos: água, sal, pimenta e azeite/óleo.',
     'Em cada ingrediente da despensa, use o "pantry_item_id" exato da lista e quantidade menor ou igual à disponível.',
-    'UNIDADES: em ingredientes da despensa, "unit" deve ser exatamente a "unidade obrigatória" do item. Use frações quando precisar (ex.: 0.2 kg de arroz, 0.15 kg de cebola). Nunca troque kg por xícara, colher ou un. A única troca aceita é g no lugar de kg, ou ml no lugar de l.',
+    'UNIDADES: em ingredientes da despensa, "unit" deve ser exatamente a "unidade obrigatória" do item. Quantidades em g e ml são números inteiros (ex.: 150 g de frango, 200 ml de leite), nunca frações como 0.1. Nunca troque g por xícara, colher ou un.',
     `Gere ${recipesPerMode(ctx.mode ?? { id: 'normal' }, RECIPES_PER_REQUEST)} receitas bem diferentes entre si (técnica, sabor e combinação de ingredientes), adequadas ao tipo de refeição pedido.`,
     'Não repita nem faça variações próximas das receitas listadas em "Receitas sugeridas recentemente".',
     'Preencha "macros" (kcal, protein_g, carbs_g, fat_g) de cada receita.',

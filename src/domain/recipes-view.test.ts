@@ -104,7 +104,10 @@ describe('pantryMatch, recipeMeta e ingredientAmount', () => {
     expect(recipeMeta(base({}), 'ontem')).toBe('20 min · 2 porções · ontem');
     expect(recipeMeta(base({ servings: 1 }))).toBe('20 min · 1 porção');
     expect(recipeMeta(base({ servings: null, prep_time_minutes: null }), 'hoje')).toBe('hoje');
-    expect(ingredientAmount({ quantity: 0.2, unit: 'kg' })).toBe('0,2 kg');
+    expect(ingredientAmount({ quantity: 0.2, unit: 'kg' })).toBe('200 g');
+    expect(ingredientAmount({ quantity: 0.25, unit: 'l' })).toBe('250 ml');
+    expect(ingredientAmount({ quantity: 1.5, unit: 'kg' })).toBe('1,5 kg');
+    expect(ingredientAmount({ quantity: 2, unit: 'un' })).toBe('2 un');
   });
 });
 

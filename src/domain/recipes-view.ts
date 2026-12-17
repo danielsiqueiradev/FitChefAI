@@ -145,8 +145,13 @@ export function recipeMeta(r: Pick<SavedRecipe, 'prep_time_minutes' | 'servings'
     .join(' · ');
 }
 
-/** Quantidade do ingrediente para leitura: "0,2 kg", "12 un". */
+/** Quantidade do ingrediente para leitura: "200 g" (e não "0,2 kg"), "1,5 kg", "12 un". */
 export function ingredientAmount(i: Pick<ListIngredient, 'quantity' | 'unit'>): string {
-  const q = Math.round(n(i.quantity) * 100) / 100;
+  const raw = n(i.quantity);
+  // Menos de 1 kg ou 1 l aparece em g ou ml, em número inteiro.
+  if ((i.unit === 'kg' || i.unit === 'l') && raw > 0 && raw < 1) {
+    return `${Math.round(raw * 1000)} ${i.unit === 'kg' ? 'g' : 'ml'}`;
+  }
+  const q = Math.round(raw * 100) / 100;
   return `${String(q).replace('.', ',')} ${i.unit}`;
 }

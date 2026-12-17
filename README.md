@@ -35,6 +35,7 @@ Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e 
 - Itens próximos do vencimento têm prioridade, e o motivo aparece em cada receita.
 - Cada receita traz tempo de preparo, dificuldade, ingredientes com quantidades, modo de preparo e macros (kcal, proteína, carboidrato, gordura).
 - A resposta da IA é validada no servidor antes de chegar ao app. O servidor descarta receitas com ingredientes que não estão na despensa, com quantidade maior que o estoque ou com unidade incompatível. As unidades `g`↔`kg` e `ml`↔`l` são convertidas.
+- A despensa vai para a IA em `g` e `ml` (1 kg de frango vira 1000 g; 1,5 l de leite vira 1500 ml). Assim a IA trabalha com números inteiros, como 150 g, em vez de frações como 0,1 kg. O servidor converte a resposta de volta para a unidade cadastrada antes de salvar e dar baixa no estoque. Na tela, quantidades abaixo de 1 kg ou 1 l aparecem em `g` ou `ml`.
 
 ### Tela de receitas
 - **Suas receitas:** histórico de tudo o que a IA gerou, do mais recente ao mais antigo.

@@ -45,7 +45,20 @@ export function loadLlmConfig(
   return { apiKey, apiUrl, model, fallbackModels, retryDelaysMs: [1000, 3000] };
 }
 
-export function buildLlmRequestBody(model: string, prompt: { system: string; user: string }) {
+/** Formato de resposta pedido ao LLM (JSON Schema estrito) e o campo lido da resposta. */
+export interface LlmJsonFormat {
+  name: string;
+  schema: unknown;
+  field: string;
+}
+
+const RECIPES_FORMAT: LlmJsonFormat = { name: 'recipes_response', schema: RECIPES_RESPONSE_JSON_SCHEMA, field: 'recipes' };
+
+export function buildLlmRequestBody(
+  model: string,
+  prompt: { system: string; user: string },
+  format: LlmJsonFormat = RECIPES_FORMAT,
+) {
   return {
     model,
     temperature: 0.0,
@@ -55,7 +68,7 @@ export function buildLlmRequestBody(model: string, prompt: { system: string; use
     ],
     response_format: {
       type: 'json_schema',
-      json_schema: { name: 'recipes_response', strict: true, schema: RECIPES_RESPONSE_JSON_SCHEMA },
+      json_schema: { name: format.name, strict: true, schema: format.schema },
     },
   };
 }
@@ -66,8 +79,19 @@ export function buildLlmRequestBody(model: string, prompt: { system: string; use
  * e depois passam para `fallbackModels`. Se tudo falhar: `llm_unavailable`.
  * Corpo que não é JSON ou sem `recipes`: `invalid_llm_output`.
  */
-export async function callLlm(
+export function callLlm(
   prompt: { system: string; user: string },
+  config: LlmConfig,
+  fetchImpl: FetchLike = fetch,
+  timeoutMs = 60000,
+): Promise<unknown> {
+  return callLlmJson(prompt, RECIPES_FORMAT, config, fetchImpl, timeoutMs);
+}
+
+/** Igual a `callLlm`, mas com qualquer schema; devolve o valor bruto de `format.field`. */
+export async function callLlmJson(
+  prompt: { system: string; user: string },
+  format: LlmJsonFormat,
   config: LlmConfig,
   fetchImpl: FetchLike = fetch,
   timeoutMs = 60000,
@@ -84,14 +108,14 @@ export async function callLlm(
         res = await fetchImpl(config.apiUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` },
-          body: JSON.stringify(buildLlmRequestBody(model, prompt)),
+          body: JSON.stringify(buildLlmRequestBody(model, prompt, format)),
           signal: AbortSignal.timeout(timeoutMs),
         });
       } catch (e) {
         lastError = `${model}: falha ao chamar o LLM: ${(e as Error).message}`;
         continue;
       }
-      if (res.ok) return readRecipes(res);
+      if (res.ok) return readField(res, format.field);
       lastError = `${model}: LLM respondeu com status ${res.status}`;
       // Erro não temporário (ex.: 400, 401, 404): não adianta repetir no mesmo modelo.
       if (!RETRYABLE_STATUS.has(res.status)) break;
@@ -101,15 +125,15 @@ export async function callLlm(
   throw new LlmError('llm_unavailable', lastError);
 }
 
-async function readRecipes(res: Response): Promise<unknown> {
+async function readField(res: Response, field: string): Promise<unknown> {
   try {
     const body = await res.json();
     const content = body?.choices?.[0]?.message?.content;
     const parsed = typeof content === 'string' ? JSON.parse(content) : content;
-    if (parsed === null || typeof parsed !== 'object' || !('recipes' in parsed)) {
-      throw new Error('campo recipes ausente');
+    if (parsed === null || typeof parsed !== 'object' || !(field in parsed)) {
+      throw new Error(`campo ${field} ausente`);
     }
-    return (parsed as { recipes: unknown }).recipes;
+    return (parsed as Record<string, unknown>)[field];
   } catch (e) {
     throw new LlmError('invalid_llm_output', `Resposta do LLM inválida: ${(e as Error).message}`);
   }
