@@ -47,6 +47,12 @@ Premissas adotadas:
 - **Cooldown**: Intervalo mínimo entre duas AI_Calls do mesmo usuário. O valor é 10 segundos.
 - **Admin_User**: Usuário cadastrado em `app_admins`.
 - **Prompt_Pantry_Cap**: Máximo de Active_Pantry_Items enviados ao LLM em um prompt. O valor é 80.
+- **Notice_Dialog**: Pop-up modal do FitChef_App com título, mensagem, tom (`error` ou `warn`), botão "Entendi" e, quando houver, um botão de ação.
+- **Notice_Catalog**: Tabela do FitChef_App que liga cada Notice_Source e cada Handled_Code a título, mensagem, tom e ação.
+- **Notice_Source**: Operação que gerou o aviso: `generate` (gerar receitas), `substitute` (trocar ingrediente), `consume` ("Fiz essa receita"), `shopping` (lista de compras) ou `rating` (avaliação).
+- **Handled_Code**: Código de erro ou motivo de resposta vazia que o FitChef_App trata.
+  - Erros: `quota_exceeded`, `cooldown`, `quota_unavailable`, `llm_unavailable`, `invalid_llm_output`, `unauthorized`, `not_found`, `insufficient_stock`, `already_cooked`, `recipe_not_found`, `network`.
+  - Motivos: `empty_pantry`, `no_expiring`, `insufficient_portion_stock`, `no_recipes`, `no_candidates`.
 - **Default_Servings**: Número de porções usado quando o usuário não configurou porções na tela "Configurar IA". O valor é 1.
 
 ## Requirements
@@ -176,3 +182,23 @@ Premissas adotadas:
 12. WHEN o usuário abre a tela de receitas, THE FitChef_App SHALL exibir quantas AI_Calls restam no Quota_Day atual.
 13. WHEN o FitChef_App recebe o código `quota_exceeded`, THE FitChef_App SHALL exibir que o limite diário foi atingido e o horário em que ele volta.
 14. WHEN o FitChef_App recebe o código `cooldown`, THE FitChef_App SHALL desabilitar o botão de gerar e mostrar uma contagem regressiva dos segundos que faltam.
+
+### Requirement 9: Avisos em Pop-up
+
+**User Story:** Como usuário, quero ver um pop-up claro quando atingir o limite diário da IA ou quando algo der errado, para entender o que aconteceu e o que fazer em seguida.
+
+#### Acceptance Criteria
+
+1. WHEN o FitChef_App recebe o código `quota_exceeded`, THE FitChef_App SHALL abrir o Notice_Dialog com o título "Limite diário atingido", as AI_Calls usadas sobre o Daily_Limit (ex.: "20 de 20") e o tempo até o próximo Quota_Day.
+2. WHEN o Notice_Dialog de `quota_exceeded` está aberto, THE FitChef_App SHALL oferecer a ação "Ver receitas salvas", que fecha o pop-up e aplica o filtro de receitas salvas.
+3. WHEN uma Notice_Source termina com um Handled_Code de erro, THE FitChef_App SHALL abrir o Notice_Dialog com tom `error` e com o título e a mensagem do Notice_Catalog.
+4. WHEN uma Notice_Source termina com um Handled_Code de motivo, THE FitChef_App SHALL abrir o Notice_Dialog com tom `warn` e com o título e a mensagem do Notice_Catalog.
+5. WHERE o Notice_Catalog define uma ação para o Handled_Code, THE Notice_Dialog SHALL exibir um botão com essa ação ao lado de "Entendi".
+6. IF a Notice_Source termina com um código que não é Handled_Code, THEN THE FitChef_App SHALL abrir o Notice_Dialog com uma mensagem genérica da Notice_Source e a ação "Tentar de novo".
+7. WHEN o usuário toca em "Entendi", no fundo escurecido, na tecla Esc ou no botão voltar do Android, THE Notice_Dialog SHALL fechar sem executar a ação.
+8. WHILE o Notice_Dialog está aberto, THE FitChef_App SHALL marcá-lo como modal para leitores de tela e anunciar o título e a mensagem.
+9. IF um novo aviso chega enquanto o Notice_Dialog está aberto, THEN THE FitChef_App SHALL substituir o conteúdo pelo aviso novo.
+10. THE FitChef_App SHALL manter dentro do formulário, sem Notice_Dialog, as mensagens de validação de campos da Pantry e do Nutrition_Profile.
+11. WHEN uma Notice_Source termina com sucesso, THE FitChef_App SHALL exibir a confirmação na própria tela, sem Notice_Dialog.
+12. WHEN o usuário toca na ação "Entrar novamente" do aviso `unauthorized`, THE FitChef_App SHALL encerrar a sessão e abrir a tela de login.
+13. WHILE o usuário não tem AI_Calls restantes no Quota_Day atual e não é Admin_User, THE FitChef_App SHALL exibir o botão de gerar desabilitado com o texto "Limite de hoje atingido".

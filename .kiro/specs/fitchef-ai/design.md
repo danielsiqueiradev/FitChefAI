@@ -241,6 +241,62 @@ Teto de tokens: `buildLlmRequestBody` ganha `max_tokens` (8192 para receitas, 20
 
 App: `getAiUsageToday()` lê a linha de hoje em `ai_usage` (a RLS deixa ler só a própria) e mostra "N de 20 gerações hoje" no painel de gerar. Os códigos 429 viram mensagens. `quota_exceeded` mostra "Você usou as 20 gerações de hoje. Volta à meia-noite." `cooldown` desabilita o botão com uma contagem regressiva.
 
+### Avisos em pop-up (Notice_Dialog)
+
+Hoje cada tela mostra erros em texto solto (`resultMessage` em `recipes.tsx`, `CookButton`, `ShoppingButton`, `RatingBox`). Esses textos passam para um catálogo único e um pop-up único. As confirmações de sucesso e a validação de formulário continuam na tela (Req. 9.10, 9.11).
+
+Lógica pura em `src/domain/notices.ts`:
+
+```ts
+type NoticeSource = 'generate' | 'substitute' | 'consume' | 'shopping' | 'rating';
+type NoticeAction =
+  | { kind: 'navigate'; label: string; href: string; params?: Record<string, string> }
+  | { kind: 'retry'; label: string }
+  | { kind: 'signOut'; label: string }
+  | { kind: 'enableAlmostMode'; label: string }
+  | { kind: 'showSaved'; label: string };
+interface Notice { tone: 'error' | 'warn'; title: string; body: string; action?: NoticeAction }
+
+noticeFor(source: NoticeSource, code: string, ctx?: { item?: string; used?: number; limit?: number;
+  resetsAt?: string; retryAfterS?: number; mode?: GenerationModeId; craving?: string | null; almostMode?: boolean },
+  now?: Date): Notice;                              // código fora do catálogo → genérico + retry
+quotaNotice(used: number, limit: number, resetsAt: string, now: Date): Notice;
+untilReset(resetsAt: string, now: Date): string;    // "5 h 12 min", "menos de 1 min"
+```
+
+Notice_Catalog (resumo; os textos dos modos e do desejo vêm de `resultMessage`, que passa a devolver `Notice | null`):
+
+| Código | Tom | Título | Ação |
+|---|---|---|---|
+| `quota_exceeded` | warn | Limite diário atingido | Ver receitas salvas |
+| `cooldown` | warn | Calma, chef | Tentar de novo (habilitado depois de `retryAfterS`) |
+| `quota_unavailable` | error | Não foi possível checar seu limite | Tentar de novo |
+| `llm_unavailable` | error | IA indisponível | Tentar de novo |
+| `invalid_llm_output` | error | A IA se confundiu | Tentar de novo |
+| `unauthorized` | error | Sessão expirada | Entrar novamente |
+| `network` | error | Sem conexão | Tentar de novo |
+| `not_found` / `recipe_not_found` | error | Receita não encontrada | — |
+| `insufficient_stock` | error | Estoque insuficiente (cita o item) | Abrir despensa |
+| `already_cooked` | warn | Receita já feita | — |
+| `empty_pantry` | warn | Despensa vazia | Cadastrar itens |
+| `no_expiring` | warn | Nada vencendo | Abrir despensa |
+| `insufficient_portion_stock` | warn | Estoque curto para uma porção real | Ativar Modo Quase |
+| `no_recipes` | warn | Nenhuma receita passou (texto por modo ou desejo) | Ativar Modo Quase, quando desligado |
+| `no_candidates` | warn | Nada para trocar | Abrir despensa |
+
+Texto do limite: "Você usou 20 de 20 gerações de hoje. O limite volta em 5 h 12 min (meia-noite, horário de Brasília). Enquanto isso, suas receitas salvas continuam disponíveis."
+
+O código `network` é deduzido no app. O serviço marca assim o erro do `functions.invoke` sem `context` (falha de fetch). Os serviços `generateRecipes`, `suggestSubstitutes`, `consumeRecipe` e os da lista de compras passam a devolver `code` dentro do tipo de cada um. Os campos extras (`used`, `limit`, `resets_at`, `retry_after_s`) são lidos do corpo da resposta 429.
+
+Componente `src/components/NoticeDialog.tsx` e hook `useNotice()`:
+- `useNotice()` devolve `{ notice, show(n), close() }`. Chamar `show` com o pop-up aberto troca o conteúdo (Req. 9.9).
+- O componente usa `Modal` transparente, com `onRequestClose` (voltar no Android) e `Pressable` no fundo. Na web, fecha com Esc por um listener de `keydown`. Todas essas saídas chamam `close()` sem executar a ação (Req. 9.7).
+- A caixa tem `accessibilityViewIsModal`, o título tem `accessibilityRole="header"` e a mensagem tem `accessibilityLiveRegion="assertive"` (Req. 9.8).
+- O visual segue o tema: borda `danger` ou `warn`, ícone, botão primário `mint` para a ação e "Entendi" com borda.
+- O hook recebe os handlers das ações da tela: `retry` refaz a última operação, `signOut` chama `signOut()` e abre `/login`, `navigate` usa o router, `enableAlmostMode` liga o toggle e `showSaved` aplica o filtro "Salvas".
+
+Botão de gerar: com `remaining === 0` e usuário que não é admin, o botão fica desabilitado com o texto "Limite de hoje atingido" (Req. 9.13). O app sabe se o usuário é admin pela mesma consulta já usada na tela de admin.
+
 ### Consumption_Service
 
 ```sql
@@ -336,6 +392,13 @@ Biblioteca: **Vitest** com **fast-check** para property-based tests, no mínimo 
   - o payload tem `max_tokens` (8.10).
 
   Os testes de integração no Supabase cobrem 20 chamadas paralelas de `reserve_ai_call` sem passar do limite (8.4), o usuário sem permissão de escrever em `ai_usage` nem de executar as funções (8.8) e o SQL igual a `quotaDecision` em cenários gerados. Os testes de exemplo do app cobrem o texto das chamadas restantes e as mensagens (8.12 a 8.14).
+- **Avisos:** os Properties 19 a 21 rodam com fast-check sobre `notices.ts`. Os testes com React Native Testing Library cobrem estes casos:
+  - as ações do pop-up de limite (9.2) e a tabela de ações (9.5);
+  - fechar pelo botão, pelo fundo, por Esc e pelo voltar sem executar a ação (9.7);
+  - as props de acessibilidade (9.8);
+  - a troca de conteúdo com o pop-up aberto (9.9);
+  - "Entrar novamente" (9.12);
+  - o botão desabilitado sem cota (9.13).
 - **Porcionamento:** os Properties 11 a 14 rodam com fast-check. Os testes de exemplo cobrem o Default_Servings (7.3), o texto das Portion_Rules no prompt (7.4), o `reason` `insufficient_portion_stock` no handler com dependências falsas (7.12) e a mensagem do app (7.13). O caso de borda dos ingredientes em `un`, `colher` ou `xícara` (7.15) tem testes de exemplo. Um teste ao vivo com o Gemini, que não é commitado, confere se as quantidades geradas são inteiras e ficam nas faixas.
 
 ## Correctness Properties
@@ -455,3 +518,21 @@ O resultado é comparado a um modelo de referência escrito à parte no teste.
 *For any* despensa e data, `capPantryForPrompt` devolve no máximo Prompt_Pantry_Cap itens, todos da despensa original e sem repetição. Todo Near_Expiry_Item aparece antes de qualquer item que não vence logo. Quando a despensa cabe no limite, todos os itens são mantidos.
 
 **Validates: Requirements 8.11**
+
+### Property 19: Catálogo de avisos completo
+
+*For any* Notice_Source e Handled_Code, `noticeFor` devolve um Notice com título e mensagem não vazios. O tom é `error` para os códigos de erro e `warn` para os motivos e para `quota_exceeded`, `cooldown` e `already_cooked`.
+
+**Validates: Requirements 9.3, 9.4**
+
+### Property 20: Código desconhecido vira aviso genérico
+
+*For any* string que não é Handled_Code, `noticeFor` devolve a mensagem genérica da Notice_Source, com tom `error` e ação `retry`.
+
+**Validates: Requirements 9.6**
+
+### Property 21: Pop-up do limite com uso e tempo até a volta
+
+*For any* `used`, `limit` com `used >= limit > 0` e `resetsAt` entre `now` e `now + 24 h`, `quotaNotice` devolve o título "Limite diário atingido". A mensagem contém "`used` de `limit`" e o texto de `untilReset`, que representa uma duração entre 0 e 24 h e nunca é negativa.
+
+**Validates: Requirements 9.1**

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já está pronta. A tarefa 10 adiciona as regras de porcionamento do Requirement 7, e a 10.1 já foi feita. A tarefa 12 adiciona o limite de uso da IA do Requirement 8.
+Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já está pronta. A tarefa 10 adiciona as regras de porcionamento do Requirement 7, e a 10.1 já foi feita. A tarefa 12 adiciona o limite de uso da IA do Requirement 8. A tarefa 14 adiciona os avisos em pop-up do Requirement 9.
 
 ## Tasks
 
@@ -230,7 +230,49 @@ Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já 
 - [ ] 13. Checkpoint - limite de IA
   - Rodar vitest e os dois `tsc`, aplicar a migração 0009, publicar `fitchef-generate-recipes` e `suggest-substitute`, atualizar o README e fazer commit. Perguntar ao usuário se houver dúvidas.
 
+- [ ] 14. Implementar os avisos em pop-up
+  - [ ] 14.1 Criar `src/domain/notices.ts`
+    - Tipos `NoticeSource`, `NoticeAction` e `Notice`; `noticeFor` com o Notice_Catalog do design; `quotaNotice` e `untilReset`
+    - Mover para lá os textos de `resultMessage`, `consumeErrorMessage` e dos erros de lista de compras e avaliação
+    - _Requirements: 9.1, 9.3, 9.4, 9.5, 9.6_
+  - [ ]* 14.2 Escrever property test do catálogo completo
+    - **Property 19: Catálogo de avisos completo**
+    - **Validates: Requirements 9.3, 9.4**
+  - [ ]* 14.3 Escrever property test do aviso genérico
+    - **Property 20: Código desconhecido vira aviso genérico**
+    - **Validates: Requirements 9.6**
+  - [ ]* 14.4 Escrever property test do pop-up do limite
+    - **Property 21: Pop-up do limite com uso e tempo até a volta**
+    - **Validates: Requirements 9.1**
+  - [ ] 14.5 Padronizar os códigos nos serviços
+    - `generateRecipes`, `suggestSubstitutes`, `consumeRecipe` e serviços da lista de compras devolvem Handled_Code, incluindo `network` e os campos do 429
+    - _Requirements: 9.3, 9.4, 9.6_
+  - [ ] 14.6 Criar `NoticeDialog` e `useNotice`
+    - Modal com tom, título, mensagem, "Entendi" e botão de ação; fechar por botão, fundo, Esc e voltar sem executar a ação
+    - `accessibilityViewIsModal`, título como header e mensagem em live region; novo aviso substitui o aberto
+    - _Requirements: 9.5, 9.7, 9.8, 9.9_
+  - [ ] 14.7 Usar o pop-up na tela de receitas
+    - Gerar, trocar, "Fiz essa receita", "Jogar o que falta na lista" e avaliação abrem o Notice_Dialog em erro ou motivo; sucesso continua na tela
+    - Ações: tentar de novo, entrar novamente (signOut e login), abrir despensa, cadastrar itens, ativar Modo Quase e ver salvas
+    - Botão de gerar desabilitado com "Limite de hoje atingido" quando a cota zerar (exceto admin)
+    - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.11, 9.12, 9.13_
+  - [ ] 14.8 Usar o pop-up na lista de compras
+    - Erros ao adicionar, marcar, remover e guardar na despensa abrem o Notice_Dialog com a origem `shopping`
+    - Validação dos formulários da despensa e do perfil continua inline
+    - _Requirements: 9.3, 9.10, 9.11_
+  - [ ]* 14.9 Escrever testes de exemplo do pop-up
+    - Ações do pop-up de limite, fechar sem executar a ação, acessibilidade, troca de conteúdo, "Entrar novamente", sucesso sem pop-up e botão desabilitado
+    - _Requirements: 9.2, 9.5, 9.7, 9.8, 9.9, 9.11, 9.12, 9.13_
+  - [ ] 14.10 Pré-visualizar e conferir
+    - Rota temporária com api falsa para o pop-up de limite e de erro, captura de tela, e remover a rota antes do commit
+    - _Requirements: 9.1, 9.3_
+
+- [ ] 15. Checkpoint - avisos
+  - Rodar vitest e `tsc`, gerar o build web, atualizar o README e fazer commit. Perguntar ao usuário se houver dúvidas.
+
 ## Notes
+
+- A tarefa 14 depende das tarefas 12.11 (códigos de cota no app) e da Entrega 3 (troca e lista de compras).
 
 - O limite de IA (tarefa 12) depende do Substitution_Service da Entrega 3 só na 12.9; as demais subtarefas não dependem dela.
 
@@ -260,7 +302,11 @@ Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já 
   { "id": 14, "tasks": ["11", "12.1", "12.6", "12.7"] },
   { "id": 15, "tasks": ["12.2", "12.3", "12.4", "12.5", "12.8", "12.9"] },
   { "id": 16, "tasks": ["12.10", "12.11", "12.12"] },
-  { "id": 17, "tasks": ["13"] }
+  { "id": 17, "tasks": ["13", "14.1"] },
+  { "id": 18, "tasks": ["14.2", "14.3", "14.4", "14.5", "14.6"] },
+  { "id": 19, "tasks": ["14.7", "14.8"] },
+  { "id": 20, "tasks": ["14.9", "14.10"] },
+  { "id": 21, "tasks": ["15"] }
 ]
 }
 ```
