@@ -97,3 +97,9 @@ describe('pantryMatch, recipeMeta e ingredientAmount', () => {
     expect(ingredientAmount({ quantity: 0.2, unit: 'kg' })).toBe('0,2 kg');
   });
 });
+
+describe('sobremesa', () => {
+  it('vira etiqueta "Sobremesa"', () => {
+    expect(recipeTags(base({ meal_type: 'sobremesa', macros: { kcal: 200, protein_g: 5, carbs_g: 35, fat_g: 4 } }))).toEqual(['Sobremesa']);
+  });
+});

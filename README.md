@@ -29,7 +29,7 @@ Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e 
 - Lista de restrições alimentares (alergias, intolerâncias e alimentos rejeitados). Receitas que contêm um item restrito são descartadas.
 
 ### Geração de receitas com IA
-- Seis tipos de refeição: café da manhã, almoço, lanche, jantar, pré-treino e pós-treino.
+- Sete tipos de refeição: café da manhã, almoço, lanche, jantar, pré-treino, pós-treino e sobremesa. Em sobremesa, a IA cria doces fitness (porção pequena, pouco açúcar e mais proteína quando possível) e nunca sugere prato salgado.
 - Cada pedido gera 3 receitas diferentes entre si, que evitam repetir as últimas 15 já sugeridas.
 - As receitas usam só itens da despensa, mais os básicos: água, sal, pimenta e azeite/óleo.
 - Itens próximos do vencimento têm prioridade, e o motivo aparece em cada receita.

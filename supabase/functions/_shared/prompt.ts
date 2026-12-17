@@ -74,6 +74,12 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
     'Preencha "macros" (kcal, protein_g, carbs_g, fat_g) de cada receita.',
     'Nunca use ingredientes que correspondam às restrições do usuário.',
   ];
+  if (String(ctx.mealType).toLowerCase() === 'sobremesa') {
+    rules.push(
+      'SOBREMESA: crie doces fitness, com porções pequenas, pouco açúcar adicionado e, quando der, mais proteína (ex.: ovos, aveia, iogurte, whey, frutas da despensa). Nunca sugira prato salgado.',
+      'Se a despensa não permitir um doce de verdade, gere menos receitas em vez de inventar ingredientes.',
+    );
+  }
   if (nearExpiry.length > 0) {
     rules.push(
       'Priorize os itens próximos do vencimento e preencha "priority_reason" de cada receita com o motivo da priorização (cite os itens usados).',

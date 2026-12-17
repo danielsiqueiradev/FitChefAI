@@ -9,6 +9,7 @@ export const MEAL_TYPES = [
   'jantar',
   'pré-treino',
   'pós-treino',
+  'sobremesa',
 ] as const;
 export type MealType = (typeof MEAL_TYPES)[number];
 

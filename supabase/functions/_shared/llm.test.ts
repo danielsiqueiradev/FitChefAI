@@ -119,3 +119,10 @@ describe('buildPrompt com preferências', () => {
     expect(user).toContain('Metas diárias de macros');
   });
 });
+
+describe('buildPrompt para sobremesa', () => {
+  it('pede doce fitness só quando a refeição é sobremesa', () => {
+    expect(buildPrompt({ ...ctx, mealType: 'sobremesa' }).system).toContain('SOBREMESA');
+    expect(buildPrompt({ ...ctx, mealType: 'almoço' }).system).not.toContain('SOBREMESA');
+  });
+});

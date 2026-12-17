@@ -46,6 +46,7 @@ const MEAL_LABELS: Record<string, string> = {
   jantar: 'Jantar',
   'pré-treino': 'Pré-treino',
   'pós-treino': 'Pós-treino',
+  sobremesa: 'Sobremesa',
 };
 
 export const mealLabel = (m: string | null) => (m ? MEAL_LABELS[m] ?? m : null);
