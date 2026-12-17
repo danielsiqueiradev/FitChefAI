@@ -1459,14 +1459,14 @@ export function RecipesView({
                       onPress={() => toggleGroup(groupKey)}
                       className="flex-row items-center gap-3"
                     >
-                      <View style={{ transform: [{ rotate: isOpen ? '0deg' : '-90deg' }] }}>
-                        <ChevronDownIcon size={16} color="#8A9890" />
-                      </View>
                       <Text accessibilityRole="header" className={`text-sm font-semibold uppercase tracking-wider text-fg/80 ${fontSans}`}>
                         {g.label}
                       </Text>
                       <View className="h-px flex-1 bg-line" />
                       <Text className={`text-xs text-muted ${fontMono}`}>{g.recipes.length}</Text>
+                      <View style={{ transform: [{ rotate: isOpen ? '0deg' : '-90deg' }] }}>
+                        <ChevronDownIcon size={18} color="#CFE8DD" />
+                      </View>
                     </Pressable>
                     {isOpen && (
                       <View className="flex-row flex-wrap gap-4" accessibilityLabel={`Receitas · ${g.label}`}>
