@@ -21,7 +21,7 @@ Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e 
 - Atalho **Gerar receita** para a tela de receitas.
 
 ### Perfil nutricional
-- Card da conta com avatar, e-mail e botão **Sair**.
+- Card da conta com **foto de perfil**, e-mail e botão **Sair**. Tocar no avatar escolhe uma imagem da galeria (recorte quadrado), que é enviada ao bucket `avatars` do Supabase Storage (cada usuário só mexe na própria pasta; leitura pública para exibir) e a URL fica salva no perfil. Sem foto, aparece a inicial do nome.
 - Objetivo (`cutting`, `bulking` ou `maintenance`) em cards selecionáveis.
 - Metas diárias de kcal, proteína, carboidrato e gordura.
 - **Sugerir metas** a partir do peso atual (30–300 kg). Por kg de peso: cutting usa 26 kcal, 2,2 g de proteína e 0,8 g de gordura; bulking usa 38 kcal, 2,0 g e 1,0 g; manutenção usa 32 kcal, 1,8 g e 0,9 g. O carboidrato fica com as calorias que sobram. O peso é salvo no perfil.

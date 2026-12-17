@@ -154,6 +154,15 @@ export function ChevronDownIcon({ size = 16, color = '#8A9890', strokeWidth = 2 
   );
 }
 
+export function CameraIcon({ size = 16, color = '#34E5A0', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+      <Circle cx="12" cy="13" r="4" />
+    </Svg>
+  );
+}
+
 export function PlusIcon({ size = 18, color = '#070B09', strokeWidth = 2.4 }: IconProps) {
   return (
     <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">

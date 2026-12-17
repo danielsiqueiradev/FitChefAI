@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import type { Goal, NutritionProfileInput } from '../../src/domain';
 import { avatarInitial, firstName, formatInt } from '../../src/domain/home';
 import { parseQuantity } from '../../src/domain/pantry-view';
 import { GOAL_PRESETS, computeBmi, goalLabel, macroCheck, macroSplit, suggestTargets, weightSeries } from '../../src/domain/profile-view';
 import { WeightChart } from '../../src/components/WeightChart';
-import { LogOutIcon, PlusIcon, SparkIcon, XIcon } from '../../src/components/icons';
+import { CameraIcon, LogOutIcon, PlusIcon, SparkIcon, XIcon } from '../../src/components/icons';
 import { GLOW, GridBackground, Rise } from '../../src/components/motion';
 import { signOut } from '../../src/services/auth';
-import { getProfile, getWeightLogs, saveProfile, type SaveProfileResult } from '../../src/services/profile';
+import { getAvatarUrl, getProfile, getWeightLogs, saveProfile, uploadAvatar, type AvatarResult, type SaveProfileResult } from '../../src/services/profile';
 import { supabase } from '../../src/services/supabase';
 import { fontMono, fontSans } from '../../src/theme/fonts';
 
@@ -20,23 +21,26 @@ const MUTED = '#8A9890';
 type WeightLog = { day: string; weight_kg: number };
 
 export interface ProfileApi {
-  load(): Promise<{ profile: NutritionProfileInput | null; name: string | null; email: string | null }>;
+  load(): Promise<{ profile: NutritionProfileInput | null; name: string | null; email: string | null; avatarUrl: string | null }>;
   save(input: NutritionProfileInput): Promise<SaveProfileResult>;
   loadWeightLogs(): Promise<WeightLog[]>;
+  uploadAvatar(uri: string, ext: string): Promise<AvatarResult>;
   signOut(): Promise<void>;
 }
 
 const supabaseApi: ProfileApi = {
   async load() {
-    const [{ data }, profile] = await Promise.all([supabase.auth.getUser(), getProfile()]);
+    const [{ data }, profile, avatarUrl] = await Promise.all([supabase.auth.getUser(), getProfile(), getAvatarUrl()]);
     return {
       profile,
       name: firstName(data.user?.user_metadata as Record<string, unknown> | undefined),
       email: data.user?.email ?? null,
+      avatarUrl,
     };
   },
   save: (input) => saveProfile(input),
   loadWeightLogs: () => getWeightLogs(),
+  uploadAvatar: (uri, ext) => uploadAvatar(uri, ext),
   signOut: () => signOut(),
 };
 
@@ -115,6 +119,9 @@ export function ProfileView({ api }: { api: ProfileApi }) {
   const [errors, setErrors] = useState<string[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
 
   useEffect(() => {
     api
@@ -123,8 +130,9 @@ export function ProfileView({ api }: { api: ProfileApi }) {
       .catch(() => setLogs([]));
     api
       .load()
-      .then(({ profile, name, email }) => {
+      .then(({ profile, name, email, avatarUrl }) => {
         setAccount({ name, email });
+        setAvatarUrl(avatarUrl);
         if (!profile) return;
         setGoal(profile.goal);
         setWeight(toText(profile.weight_kg));
@@ -145,6 +153,32 @@ export function ProfileView({ api }: { api: ProfileApi }) {
   };
   const split = useMemo(() => macroSplit(num(protein), num(carbs), num(fat)), [protein, carbs, fat]);
   const check = macroCheck(num(kcal), split.total);
+
+  async function pickAvatar() {
+    if (avatarBusy) return;
+    setAvatarError(null);
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setAvatarError('Permita o acesso às fotos para escolher uma imagem.');
+      return;
+    }
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+    });
+    if (picked.canceled || !picked.assets?.[0]) return;
+    const asset = picked.assets[0];
+    const ext = (asset.uri.split('.').pop() ?? 'jpg').split('?')[0].toLowerCase();
+    setAvatarBusy(true);
+    const result = await api.uploadAvatar(asset.uri, ext).catch(
+      (): AvatarResult => ({ ok: false, error: 'Não foi possível enviar a foto. Tente de novo.' }),
+    );
+    setAvatarBusy(false);
+    if (result.ok) setAvatarUrl(result.url);
+    else setAvatarError(result.error);
+  }
 
   function suggest() {
     const w = parseQuantity(weight);
@@ -339,9 +373,29 @@ export function ProfileView({ api }: { api: ProfileApi }) {
       <ScrollView className="flex-1" contentContainerClassName="mx-auto w-full max-w-5xl gap-6 px-5 pb-10 pt-8" keyboardShouldPersistTaps="handled">
         <Rise duration={500}>
           <View className="flex-row items-center gap-4 rounded-3xl border border-line bg-surface p-5">
-            <View className="h-14 w-14 items-center justify-center rounded-2xl bg-mint">
-              <Text className={`text-xl font-semibold text-ink ${fontSans}`}>{initial}</Text>
-            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={avatarUrl ? 'Trocar foto de perfil' : 'Adicionar foto de perfil'}
+              accessibilityState={{ busy: avatarBusy }}
+              disabled={avatarBusy}
+              onPress={pickAvatar}
+              className="relative h-14 w-14 items-center justify-center overflow-hidden rounded-2xl bg-mint"
+            >
+              {avatarUrl ? (
+                <Image source={{ uri: avatarUrl }} className="h-14 w-14" resizeMode="cover" accessibilityLabel="Foto de perfil" />
+              ) : (
+                <Text className={`text-xl font-semibold text-ink ${fontSans}`}>{initial}</Text>
+              )}
+              {avatarBusy ? (
+                <View className="absolute inset-0 items-center justify-center bg-ink/50">
+                  <ActivityIndicator color="#fff" />
+                </View>
+              ) : (
+                <View className="absolute bottom-0 right-0 h-5 w-5 items-center justify-center rounded-full border-2 border-surface bg-ink">
+                  <CameraIcon size={11} color={MINT} />
+                </View>
+              )}
+            </Pressable>
             <View className="min-w-0 flex-1 gap-0.5">
               <Text accessibilityRole="header" numberOfLines={1} className={`text-xl font-semibold tracking-tight text-fg ${fontSans}`}>
                 {account.name ?? 'Sua conta'}
@@ -349,6 +403,11 @@ export function ProfileView({ api }: { api: ProfileApi }) {
               {account.email ? (
                 <Text numberOfLines={1} className={`text-sm text-muted ${fontSans}`}>
                   {account.email}
+                </Text>
+              ) : null}
+              {avatarError ? (
+                <Text accessibilityLiveRegion="polite" className={`text-xs text-danger ${fontSans}`}>
+                  {avatarError}
                 </Text>
               ) : null}
             </View>

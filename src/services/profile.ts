@@ -22,6 +22,56 @@ export async function getProfile(): Promise<NutritionProfileInput | null> {
   };
 }
 
+export type AvatarResult = { ok: true; url: string } | { ok: false; error: string };
+
+/** URL da foto de perfil do usuário atual, ou null se não houver (ou sem perfil ainda). */
+export async function getAvatarUrl(): Promise<string | null> {
+  const { data, error } = await supabase.from('user_nutrition_profiles').select('avatar_url').maybeSingle();
+  if (error) return null;
+  return (data?.avatar_url as string | null) ?? null;
+}
+
+/**
+ * Envia a foto de perfil para o bucket "avatars" (pasta do próprio usuário), grava a URL
+ * pública no perfil e devolve a URL já com um parâmetro anti-cache para a imagem atualizar.
+ * `uri` é o caminho local da imagem escolhida; `ext` é a extensão (jpg, png, webp).
+ */
+export async function uploadAvatar(uri: string, ext = 'jpg'): Promise<AvatarResult> {
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError || !userData.user) return { ok: false, error: 'Sessão expirada. Entre novamente.' };
+  const userId = userData.user.id;
+
+  let bytes: ArrayBuffer;
+  try {
+    const res = await fetch(uri);
+    bytes = await res.arrayBuffer();
+  } catch {
+    return { ok: false, error: 'Não foi possível ler a imagem escolhida.' };
+  }
+  if (bytes.byteLength > 5 * 1024 * 1024) {
+    return { ok: false, error: 'A imagem é muito grande. Escolha uma foto de até 5 MB.' };
+  }
+
+  const safeExt = /^(jpg|jpeg|png|webp)$/i.test(ext) ? ext.toLowerCase() : 'jpg';
+  const path = `${userId}/avatar.${safeExt}`;
+  const contentType = safeExt === 'png' ? 'image/png' : safeExt === 'webp' ? 'image/webp' : 'image/jpeg';
+
+  const { error: uploadError } = await supabase.storage
+    .from('avatars')
+    .upload(path, bytes, { contentType, upsert: true });
+  if (uploadError) return { ok: false, error: 'Não foi possível enviar a foto. Tente de novo.' };
+
+  const { data: pub } = supabase.storage.from('avatars').getPublicUrl(path);
+  const url = `${pub.publicUrl}?v=${Date.now()}`;
+
+  const { error: saveError } = await supabase
+    .from('user_nutrition_profiles')
+    .upsert({ user_id: userId, avatar_url: url, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (saveError) return { ok: false, error: 'A foto foi enviada, mas não foi possível salvar no perfil.' };
+
+  return { ok: true, url };
+}
+
 /** Dia local no formato YYYY-MM-DD. */
 function localDay(date: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');

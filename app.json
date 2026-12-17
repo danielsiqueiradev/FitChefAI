@@ -21,7 +21,8 @@
     },
     "ios": {
       "infoPlist": {
-        "NSCameraUsageDescription": "Usamos a câmera para ler o QR Code da nota fiscal."
+        "NSCameraUsageDescription": "Usamos a câmera para ler o QR Code da nota fiscal.",
+        "NSPhotoLibraryUsageDescription": "Usamos suas fotos para você escolher uma imagem de perfil."
       }
     },
     "web": {
@@ -31,6 +32,12 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Usamos suas fotos para você escolher uma imagem de perfil."
+        }
+      ],
       [
         "expo-splash-screen",
         {
