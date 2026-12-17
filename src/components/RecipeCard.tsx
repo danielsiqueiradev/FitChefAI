@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { relativeDay } from '../domain/home';
 import { recipeMeta, recipeTags, type SavedRecipe } from '../domain/recipes-view';
@@ -7,7 +6,6 @@ import { ArrowRightIcon, BookmarkIcon, CheckIcon, StarIcon, XIcon } from './icon
 
 const MINT = '#34E5A0';
 const MUTED = '#8A9890';
-const DANGER = '#FF7A7A';
 
 type Tone = 'primary' | 'accent' | 'base';
 
@@ -57,9 +55,6 @@ export function RecipeCard({
   onDelete?: () => void;
 }) {
   const tags = recipeTags(r);
-  // Exclusão em dois toques: o primeiro "arma" (vira "Excluir?"), o segundo confirma.
-  // Funciona em web e no app, sem depender de Alert.
-  const [confirmDelete, setConfirmDelete] = useState(false);
   return (
     <View className={`${basis} gap-5 rounded-3xl border border-line bg-surface p-5 hover:border-mint/40`}>
       <View className="flex-row items-start justify-between gap-3">
@@ -79,30 +74,16 @@ export function RecipeCard({
           >
             <BookmarkIcon color={r.is_favorite ? MINT : MUTED} filled={r.is_favorite} />
           </Pressable>
-          {onDelete &&
-            (confirmDelete ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Confirmar exclusão de ${r.title}`}
-                onPress={() => {
-                  setConfirmDelete(false);
-                  onDelete();
-                }}
-                onBlur={() => setConfirmDelete(false)}
-                className="h-9 flex-row items-center gap-1 rounded-xl border border-danger/50 bg-danger/10 px-2.5"
-              >
-                <Text className={`text-xs font-semibold text-danger ${fontSans}`}>Excluir?</Text>
-              </Pressable>
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Excluir receita: ${r.title}`}
-                onPress={() => setConfirmDelete(true)}
-                className="h-9 w-9 items-center justify-center rounded-xl border border-line hover:border-danger/40"
-              >
-                <XIcon size={16} color={MUTED} />
-              </Pressable>
-            ))}
+          {onDelete && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Excluir receita: ${r.title}`}
+              onPress={onDelete}
+              className="h-9 w-9 items-center justify-center rounded-xl border border-line hover:border-danger/40"
+            >
+              <XIcon size={16} color={MUTED} />
+            </Pressable>
+          )}
         </View>
       </View>
 
