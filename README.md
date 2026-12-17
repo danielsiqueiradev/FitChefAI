@@ -21,7 +21,11 @@ Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e 
 - Atalho **Gerar receita** para a tela de receitas.
 
 ### Perfil nutricional
-- Objetivo (`cutting`, `bulking` ou `maintenance`), metas diárias de kcal, proteína, carboidrato e gordura.
+- Card da conta com avatar, e-mail e botão **Sair**.
+- Objetivo (`cutting`, `bulking` ou `maintenance`) em cards selecionáveis.
+- Metas diárias de kcal, proteína, carboidrato e gordura.
+- **Sugerir metas** a partir do peso atual (30–300 kg). Por kg de peso: cutting usa 26 kcal, 2,2 g de proteína e 0,8 g de gordura; bulking usa 38 kcal, 2,0 g e 1,0 g; manutenção usa 32 kcal, 1,8 g e 0,9 g. O carboidrato fica com as calorias que sobram. O peso é salvo no perfil.
+- Resumo ao vivo com a distribuição das calorias entre os macros (proteína e carbo a 4 kcal/g, gordura a 9 kcal/g) e um aviso quando a soma fica mais de 5% acima ou abaixo da meta.
 - Lista de restrições alimentares (alergias, intolerâncias e alimentos rejeitados). Receitas que contêm um item restrito são descartadas.
 
 ### Geração de receitas com IA

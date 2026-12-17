@@ -32,4 +32,6 @@ export interface NutritionProfileInput {
   carbs_target_g: number;
   fat_target_g: number;
   restrictions: string[];
+  /** Peso atual em kg (opcional), usado para sugerir metas. */
+  weight_kg?: number | null;
 }

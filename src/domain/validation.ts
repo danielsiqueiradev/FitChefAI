@@ -96,10 +96,20 @@ export function validateProfileInput(input: unknown): ValidationResult<Nutrition
     }
   }
 
+  let weight_kg: number | null = null;
+  if (input.weight_kg !== undefined && input.weight_kg !== null) {
+    if (typeof input.weight_kg === 'number' && Number.isFinite(input.weight_kg) && input.weight_kg >= 30 && input.weight_kg <= 300) {
+      weight_kg = Math.round(input.weight_kg * 10) / 10;
+    } else {
+      errors.push('O peso deve estar entre 30 e 300 kg.');
+    }
+  }
+
   if (errors.length > 0) return { ok: false, errors };
   return {
     ok: true,
     value: {
+      weight_kg,
       goal: input.goal as Goal,
       daily_kcal_target: input.daily_kcal_target as number,
       protein_target_g: input.protein_target_g as number,

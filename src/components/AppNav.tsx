@@ -13,7 +13,7 @@ type TopBarProps = {
 };
 
 /** Telas que já usam o tema escuro dos novos designs. As demais continuam claras. */
-const DARK_PATHS = ['/', '/pantry'];
+const DARK_PATHS = ['/', '/pantry', '/profile'];
 export const isDarkPath = (pathname: string) => DARK_PATHS.includes(pathname);
 
 /** Barra superior: Voltar, título da tela e atalho para o Início. */
