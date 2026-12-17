@@ -115,7 +115,10 @@ Regras de `filterRecipes` para cada Recipe:
 Módulo puro, usado pela Edge Function depois de `parseRecipes` e antes de `normalizeUnits`. Nesse ponto as quantidades ainda estão na Small_Unit que o LLM recebeu.
 
 ```ts
-type PortionCategory = 'protein' | 'egg' | 'carb_dry' | 'carb_cooked' | 'liquid' | 'other';
+type PortionCategory = 'protein' | 'egg' | 'carb_dry' | 'carb_cooked' | 'liquid' | 'seasoning' | 'other';
+
+/** Mínimo em g ou ml para qualquer ingrediente que não seja Seasoning_Ingredient. */
+const MINIMUM_AMOUNT = 5;
 
 const PORTION_RANGES = {
   protein:     { unit: 'g',  min: 120, max: 200 },
@@ -139,12 +142,15 @@ Classificação por termos no nome normalizado (sem acentos, em minúsculas, por
 - `carb_dry`: arroz, macarrao, massa, espaguete, penne, aveia, quinoa, cuscuz.
 - `protein`: frango, peito, coxa, sobrecoxa, carne, patinho, alcatra, acem, musculo, file, porco, lombo, peixe, tilapia, salmao, atum, sardinha, camarao, peru.
 - `liquid`: leite, iogurte, kefir, bebida vegetal.
-- Os Basic_Staples (água, sal, pimenta, azeite/óleo) são sempre `other`.
+- `seasoning`: alho, ervas (salsa, cebolinha, coentro, manjericao, oregano, alecrim, tomilho), especiarias (cominho, paprica, curcuma, acafrao, canela, noz-moscada, gengibre em po, colorau), molho de soja/shoyu, vinagre, mostarda, fermento, bicarbonato, essencia, adocante, limao (raspas ou suco).
+- Os Basic_Staples (água, sal, pimenta, azeite/óleo) são sempre `seasoning`, para o Minimum_Amount não barrar "2 g de sal".
+- `seasoning` é checado primeiro, para "alho" não cair em outra categoria.
 
-Regras de `portionViolations` para cada ingrediente não básico:
-1. Unidade `g`, `ml` ou `un` exige quantidade inteira (Req. 7.5). Ovo exige inteiro maior ou igual a 1 (Req. 7.7).
-2. Portion_Amount = `quantity / servings`. Em `protein`, `carb_dry`, `carb_cooked` e `liquid`, ele deve estar na faixa da categoria quando a unidade é a da faixa (`liquid` também aceita `g`). Em outras unidades a faixa não se aplica (Req. 7.15).
-3. Ingrediente ausente (Almost_Mode) passa pelas mesmas regras: a quantidade a comprar também deve ser uma porção real.
+Regras de `portionViolations` para cada ingrediente, incluindo os de categoria `other`:
+1. Em `g`, `ml` ou `un`, a quantidade precisa passar em `Number.isInteger(quantity)` (Req. 7.5, 7.17). Em `un`, "0.5 un" de qualquer ingrediente é recusado. Basic_Staples ficam fora dessa regra. Ovo exige inteiro maior ou igual a 1 (Req. 7.7).
+2. Em `g` ou `ml`, um ingrediente que não é `seasoning` precisa de `quantity >= MINIMUM_AMOUNT` (5). Isso barra "2 g de frango" ou "3 ml de leite", mas aceita "3 g de alho" (Req. 7.16, 7.17).
+3. Portion_Amount = `quantity / servings`. Em `protein`, `carb_dry`, `carb_cooked` e `liquid`, ele deve estar na faixa da categoria quando a unidade é a da faixa (`liquid` também aceita `g`). Em outras unidades a faixa não se aplica (Req. 7.15).
+4. Ingrediente ausente (Almost_Mode) passa pelas mesmas regras: a quantidade a comprar também deve ser uma porção real.
 
 O servidor não sabe se o arroz cadastrado é cru ou cozido. Ele usa a faixa seca, a menos que o nome diga "cozido". Por isso o prompt pede para o LLM tratar o item como cru quando o nome não indicar o estado.
 
@@ -316,9 +322,15 @@ Biblioteca: **Vitest** com **fast-check** para property-based tests, no mínimo 
 
 ### Property 12: Filtro de porções igual ao modelo de referência
 
-*For any* Recipe e número de porções entre 1 e 8, `filterByPortion` aceita a Recipe se e somente se, em cada ingrediente não básico: a quantidade é inteira quando a unidade é `g`, `ml` ou `un`; um ovo tem quantidade inteira maior ou igual a 1; e o Portion_Amount fica dentro da faixa de `PORTION_RANGES` da categoria quando a unidade é a da faixa. O resultado é comparado a um modelo de referência escrito à parte no teste.
+*For any* Recipe e número de porções entre 1 e 8, `filterByPortion` aceita a Recipe se e somente se cada ingrediente cumpre as regras abaixo:
+- Fora os Basic_Staples, `Number.isInteger(quantity)` é verdadeiro quando a unidade é `g`, `ml` ou `un`.
+- Um ingrediente que não é `seasoning` tem `quantity >= 5` quando a unidade é `g` ou `ml`.
+- Um ovo tem quantidade inteira maior ou igual a 1.
+- O Portion_Amount fica dentro da faixa de `PORTION_RANGES` da categoria quando a unidade é a da faixa.
 
-**Validates: Requirements 7.5, 7.6, 7.7, 7.8, 7.9, 7.10, 7.15**
+O resultado é comparado a um modelo de referência escrito à parte no teste.
+
+**Validates: Requirements 7.5, 7.6, 7.7, 7.8, 7.9, 7.10, 7.15, 7.16, 7.17**
 
 ### Property 13: Marcação de estoque insuficiente
 

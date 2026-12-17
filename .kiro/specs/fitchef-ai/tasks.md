@@ -146,18 +146,21 @@ Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já 
     - **Property 11: Ida e volta da Small_Unit**
     - **Validates: Requirements 7.1, 7.2**
   - [ ] 10.3 Criar `portion-rules.ts` com `portionCategory` e `PORTION_RANGES`
-    - Termos por categoria conforme o design, com nome normalizado; `carb_cooked` antes de `carb_dry`; Basic_Staples como `other`
-    - _Requirements: 7.14_
+    - Termos por categoria conforme o design, com nome normalizado; `seasoning` primeiro e `carb_cooked` antes de `carb_dry`; Basic_Staples como `seasoning`
+    - Exportar `MINIMUM_AMOUNT = 5`
+    - _Requirements: 7.14, 7.16_
   - [ ]* 10.4 Escrever property test da classificação
     - **Property 14: Classificação independente de caixa e acentos**
     - **Validates: Requirements 7.14**
   - [ ] 10.5 Implementar `portionViolations` e `filterByPortion`
-    - Inteiros em g, ml e un; ovo inteiro maior ou igual a 1; Portion_Amount dentro da faixa por categoria e unidade; sem faixa em un, colher e xícara
+    - `Number.isInteger(quantity)` em g, ml e un para todo ingrediente que não é Basic_Staple, incluindo os de categoria `other`
+    - Em g ou ml, barrar quantidade menor que `MINIMUM_AMOUNT` quando o ingrediente não é `seasoning`
+    - Ovo inteiro maior ou igual a 1; Portion_Amount dentro da faixa por categoria e unidade; sem faixa em un, colher e xícara
     - Retornar a contagem de Recipes descartadas pelas regras
-    - _Requirements: 7.5, 7.6, 7.7, 7.8, 7.9, 7.10, 7.15_
+    - _Requirements: 7.5, 7.6, 7.7, 7.8, 7.9, 7.10, 7.15, 7.16, 7.17_
   - [ ]* 10.6 Escrever property test do filtro de porções
     - **Property 12: Filtro de porções igual ao modelo de referência**
-    - **Validates: Requirements 7.5, 7.6, 7.7, 7.8, 7.9, 7.10, 7.15**
+    - **Validates: Requirements 7.5, 7.6, 7.7, 7.8, 7.9, 7.10, 7.15, 7.16, 7.17**
   - [ ] 10.7 Implementar `insufficientForPortion` e `portionRules` no prompt
     - Marcar no item da despensa "insuficiente para ingrediente principal"
     - Adicionar as Portion_Rules com os exemplos certo e errado e a instrução de tratar como cru quando o nome não diz o estado
@@ -175,7 +178,8 @@ Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já 
     - _Requirements: 7.13_
   - [ ]* 10.11 Escrever testes de exemplo do porcionamento
     - Default_Servings 1, texto das regras no prompt, `reason` no handler com dependências falsas, mensagem do app, ingredientes em un, colher e xícara
-    - _Requirements: 7.3, 7.4, 7.12, 7.13, 7.15_
+    - Exemplos: "0.5 un" de tomate recusado, "2 g de frango" recusado, "3 g de alho" e "2 g de sal" aceitos
+    - _Requirements: 7.3, 7.4, 7.12, 7.13, 7.15, 7.16, 7.17_
 
 - [ ] 11. Checkpoint - porcionamento
   - Rodar vitest e os dois `tsc`, testar ao vivo com o Gemini, publicar `fitchef-generate-recipes`, atualizar o README e fazer commit. Perguntar ao usuário se houver dúvidas.
