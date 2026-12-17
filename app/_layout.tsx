@@ -2,6 +2,9 @@ import '../global.css';
 import { Stack } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 import { AuthProvider, useSession } from '../src/services/auth';
+import { loadWebFonts } from '../src/theme/fonts';
+
+loadWebFonts();
 
 function RootNavigator() {
   const { session, loading } = useSession();

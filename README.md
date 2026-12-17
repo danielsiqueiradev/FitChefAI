@@ -8,6 +8,7 @@ Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e 
 
 ### Conta e acesso
 - Cadastro e login por e-mail e senha (Supabase Auth), com confirmação por e-mail.
+- Telas de login e cadastro em tema escuro, com fontes Geist e Geist Mono, um card de exemplo de receita com macros, botão de mostrar e ocultar a senha e layout em duas colunas no desktop. As animações respeitam a opção "reduzir movimento" do sistema.
 - Mensagens em português para e-mail já cadastrado, e-mail ainda não confirmado, senha curta e excesso de tentativas.
 - Cada usuário só vê os próprios dados, por meio de Row Level Security nas tabelas.
 
