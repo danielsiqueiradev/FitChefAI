@@ -219,9 +219,7 @@ export function HomeView({ data, now, error }: { data: HomeData; now: Date; erro
       subtitle: data.recipesCount === 0 ? 'Nenhuma ainda' : `${data.recipesCount} ${data.recipesCount === 1 ? 'gerada' : 'geradas'}`,
     },
     { href: '/profile' as Href, icon: <UserIcon />, title: 'Perfil', subtitle: 'Metas e restrições' },
-    ...(data.isAdmin
-      ? [{ href: '/admin-ai' as Href, icon: <SlidersIcon />, title: 'Configurar IA', subtitle: 'Chave e modelo' }]
-      : []),
+    { href: '/ai-settings' as Href, icon: <SlidersIcon />, title: 'Configurar IA', subtitle: 'Modelo, estilo e porções' },
   ];
   const quickBasis = md ? 'min-w-0 flex-1' : 'basis-[46%] flex-grow';
   const last = data.lastRecipe;

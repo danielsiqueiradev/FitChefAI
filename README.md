@@ -56,10 +56,22 @@ Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e 
 
 ### Navegação
 - Barra superior com **‹ Voltar**, o título da tela e **⌂ Início** nas telas internas. A tela inicial tem cabeçalho próprio, com **Sair** e o avatar.
-- Menu inferior em pílula escura com Início, Despensa, Receitas e Perfil, e o item **IA** para o administrador.
+- Menu inferior em pílula escura com Início, Despensa, Receitas, Perfil e IA.
 
-### Configuração da IA (somente administrador)
-- Tela **Configurar IA** para trocar a chave do Gemini, o modelo e os modelos reserva sem novo deploy. Use quando os tokens da chave acabarem.
+### Configurar IA (cada usuário)
+- Tela **Seu chef de IA**, aberta pelo item **IA** do menu. As preferências valem para todas as gerações e ficam na tabela `ai_preferences`, com RLS por usuário.
+- **Modelo:** Rápido (`LLM_MODEL_FAST`, padrão `gemini-3.5-flash-lite`), Equilibrado (o modelo configurado pelo administrador) ou Avançado (`LLM_MODEL_ADVANCED`, padrão `gemini-3.5-flash`, com até 90 s de espera). O modelo configurado continua como reserva.
+- **Restrições prontas:** sem lactose, sem glúten, vegetariano, vegano, sem frutos do mar e sem amendoim. Além de irem para a IA, cada uma bloqueia no servidor uma lista de ingredientes, comparando por palavra inteira (ex.: "mel" não bloqueia "melão").
+- **Tempo máximo de preparo** (10 a 90 min): receitas mais longas são descartadas no servidor.
+- **Porções** (1 a 8): as quantidades são da receita inteira e os macros são por porção.
+- **Criatividade:** clássica, equilibrada ou ousada. Muda só as instruções; a `temperature` continua 0.
+- **Usar só o que tenho na despensa:** desligado, a tela de receitas abre com o Modo Quase ligado.
+- **Priorizar minhas metas:** a IA recebe o que falta de kcal e macros hoje, descontando as receitas marcadas como feitas.
+- **Instruções extras** (até 280 caracteres): vão para a IA como preferência delimitada, sem poder anular as regras.
+- Resumo ao vivo "Como a IA vai cozinhar" e botão **Restaurar padrão**.
+
+### Chave da IA (somente administrador)
+- Link **Chave da API e modelos** dentro de Configurar IA, só para o administrador. Troca a chave do Gemini, o modelo e os modelos reserva sem novo deploy. Use quando os tokens da chave acabarem.
 - A chave é testada no Gemini antes de ser salva. Se o teste falhar, a tela informa o motivo: cota esgotada, chave inválida, modelo não encontrado ou serviço instável.
 - A chave fica numa tabela que só o servidor lê. A tela mostra apenas os 4 últimos caracteres.
 - A permissão é conferida no servidor, pela tabela `app_admins`.
@@ -141,6 +153,8 @@ npm run web             # ou: npx expo start
 | `LLM_API_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` |
 | `LLM_MODEL` | ex.: `gemini-3.5-flash-lite` |
 | `LLM_FALLBACK_MODELS` | ex.: `gemini-3.5-flash` (opcional, separados por vírgula) |
+| `LLM_MODEL_FAST` | modelo do nível Rápido (opcional, padrão `gemini-3.5-flash-lite`) |
+| `LLM_MODEL_ADVANCED` | modelo do nível Avançado (opcional, padrão `gemini-3.5-flash`) |
 
 Depois do primeiro deploy, o administrador pode trocar esses valores pela tela **Configurar IA**. Os valores salvos ali têm prioridade sobre os segredos.
 

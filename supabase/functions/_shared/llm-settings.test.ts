@@ -46,3 +46,28 @@ describe('testLlmConnection', () => {
     ).toMatchObject({ reason: 'network' });
   });
 });
+
+import { applyModelTier } from './llm-settings.ts';
+
+describe('applyModelTier', () => {
+  const cfg = { apiKey: 'k', apiUrl: 'https://x', model: 'admin-model', fallbackModels: ['fb-1'], retryDelaysMs: [1] };
+  const noEnv = { get: () => undefined };
+
+  it('equilibrado mantém o modelo configurado', () => {
+    expect(applyModelTier(cfg, 'balanced', noEnv)).toBe(cfg);
+  });
+
+  it('rápido e avançado trocam o modelo e mantêm o configurado como reserva', () => {
+    expect(applyModelTier(cfg, 'fast', noEnv)).toMatchObject({ model: 'gemini-3.5-flash-lite', fallbackModels: ['admin-model', 'fb-1'] });
+    expect(applyModelTier(cfg, 'advanced', { get: (k) => (k === 'LLM_MODEL_ADVANCED' ? 'pro' : undefined) })).toMatchObject({
+      model: 'pro',
+      fallbackModels: ['admin-model', 'fb-1'],
+    });
+  });
+
+  it('não repete o modelo na lista de reserva', () => {
+    const same = { ...cfg, model: 'gemini-3.5-flash-lite', fallbackModels: ['gemini-3.5-flash-lite', 'x'] };
+    expect(applyModelTier(same, 'fast', noEnv)).toBe(same);
+    expect(applyModelTier({ ...cfg, fallbackModels: ['gemini-3.5-flash'] }, 'advanced', noEnv).fallbackModels).toEqual(['admin-model']);
+  });
+});

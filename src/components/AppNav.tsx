@@ -1,8 +1,7 @@
 import { usePathname, useRouter, type Href } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { isCurrentUserAdmin } from '../services/admin';
 import { fontSans } from '../theme/fonts';
 import { BookIcon, ChevronLeftIcon, HomeIcon, PantryIcon, SparkIcon, UserIcon } from './icons';
 
@@ -13,7 +12,7 @@ type TopBarProps = {
 };
 
 /** Telas que já usam o tema escuro dos novos designs. As demais continuam claras. */
-const DARK_PATHS = ['/', '/pantry', '/profile'];
+const DARK_PATHS = ['/', '/pantry', '/profile', '/ai-settings'];
 export const isDarkPath = (pathname: string) => DARK_PATHS.includes(pathname);
 
 /** Barra superior: Voltar, título da tela e atalho para o Início. */
@@ -84,11 +83,11 @@ const ITEMS: NavItem[] = [
   { href: '/profile', label: 'Perfil', Icon: ({ color }) => <UserIcon color={color} />, match: (p) => p.startsWith('/profile') },
 ];
 
-const ADMIN_ITEM: NavItem = {
-  href: '/admin-ai',
+const AI_ITEM: NavItem = {
+  href: '/ai-settings',
   label: 'IA',
   Icon: ({ color }) => <SparkIcon size={20} strokeWidth={2} color={color} />,
-  match: (p) => p.startsWith('/admin-ai'),
+  match: (p) => p.startsWith('/ai-settings') || p.startsWith('/admin-ai'),
 };
 
 const MINT = '#34E5A0';
@@ -99,13 +98,8 @@ export function BottomNav() {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const [isAdmin, setIsAdmin] = useState(false);
-
-  useEffect(() => {
-    isCurrentUserAdmin().then(setIsAdmin).catch(() => setIsAdmin(false));
-  }, []);
-
-  const items = isAdmin ? [...ITEMS, ADMIN_ITEM] : ITEMS;
+  // "IA" é para todos: preferências pessoais. A chave do Gemini fica numa subtela só do admin.
+  const items = [...ITEMS, AI_ITEM];
   // Fora da home as telas ainda são claras; a faixa atrás da pílula acompanha o fundo.
   const behind = isDarkPath(pathname) ? 'bg-ink' : 'bg-white';
 

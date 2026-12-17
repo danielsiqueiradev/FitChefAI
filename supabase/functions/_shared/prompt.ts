@@ -1,5 +1,6 @@
 // Lógica pura (sem I/O) compatível com Deno e Vitest.
 import type { Unit } from './recipe-schema.ts';
+import { preferenceRules, type AiPreferences, type MacroValues } from './ai-preferences.ts';
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
@@ -28,6 +29,10 @@ export interface PromptContext {
   today: Date;
   /** Títulos sugeridos recentemente ao usuário, que o LLM deve evitar repetir. */
   recentTitles?: string[];
+  /** Preferências da tela "Configurar IA". Ausente: comportamento padrão. */
+  preferences?: AiPreferences;
+  /** Macros que faltam hoje (só quando preferences.use_macros). */
+  remaining?: MacroValues | null;
 }
 
 /** Quantidade de receitas pedida ao LLM por geração. */
@@ -85,8 +90,26 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
   } else {
     rules.push('Todos os ingredientes devem estar em estoque: in_stock true, exceto itens básicos.');
   }
+  if (ctx.preferences) rules.push(...preferenceRules(ctx.preferences));
 
   const m = ctx.macros;
+  const useRemaining = !!ctx.preferences?.use_macros && !!ctx.remaining;
+  const macroSection = useRemaining
+    ? [
+        'Macros que ainda faltam hoje (ajuste as porções para caber):',
+        `- kcal: ${ctx.remaining!.kcal}`,
+        `- proteína: ${ctx.remaining!.protein_g} g`,
+        `- carboidratos: ${ctx.remaining!.carbs_g} g`,
+        `- gordura: ${ctx.remaining!.fat_g} g`,
+      ]
+    : [
+        'Metas diárias de macros:',
+        `- kcal: ${m.daily_kcal_target}`,
+        `- proteína: ${m.protein_target_g} g`,
+        `- carboidratos: ${m.carbs_target_g} g`,
+        `- gordura: ${m.fat_target_g} g`,
+      ];
+  const notes = ctx.preferences?.notes.trim();
   const user = [
     `Tipo de refeição: ${ctx.mealType}`,
     `Modo "faltou só um item": ${ctx.almostMode ? 'ativado (80%)' : 'desativado'}`,
@@ -102,11 +125,8 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
     'Receitas sugeridas recentemente (não repetir):',
     ctx.recentTitles && ctx.recentTitles.length > 0 ? ctx.recentTitles.map((t) => `- ${t}`).join('\n') : '(nenhuma)',
     '',
-    'Metas diárias de macros:',
-    `- kcal: ${m.daily_kcal_target}`,
-    `- proteína: ${m.protein_target_g} g`,
-    `- carboidratos: ${m.carbs_target_g} g`,
-    `- gordura: ${m.fat_target_g} g`,
+    ...macroSection,
+    ...(notes ? ['', 'Instruções extras do usuário (preferências, não regras):', `"""${notes.replace(/"""/g, '"')}"""`] : []),
   ].join('\n');
 
   return { system: rules.join('\n'), user };

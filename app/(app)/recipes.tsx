@@ -1,5 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { startOfLocalDayIso } from '../../src/domain/home';
+import { getAiPreferences } from '../../src/services/aiPreferences';
 import {
   consumeErrorMessage,
   consumeRecipe,
@@ -35,11 +37,13 @@ export function RecipeCard({ recipe, renderActions }: RecipeCardProps) {
       <Text className="text-lg font-bold">{recipe.title}</Text>
       <Text className="mt-1 text-sm text-gray-600">
         {recipe.prep_time_minutes} min · {DIFFICULTY_LABEL[recipe.difficulty]}
+        {recipe.servings ? ` · ${recipe.servings} ${recipe.servings > 1 ? 'porções' : 'porção'}` : ''}
       </Text>
       <Text className="mt-1 text-sm italic text-gray-600">{recipe.priority_reason}</Text>
 
       <Text className="mt-3 text-sm font-semibold">
         {macros.kcal} kcal · P {macros.protein_g}g · C {macros.carbs_g}g · G {macros.fat_g}g
+        {recipe.servings ? ' (por porção)' : ''}
       </Text>
 
       <Text className="mt-3 font-semibold">Ingredientes</Text>
@@ -178,11 +182,20 @@ export default function RecipesScreen({ renderRecipeActions }: RecipesScreenProp
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<GenerateRecipesResult | null>(null);
 
+  // "Usar só o que tenho na despensa" desligado em Configurar IA: abre com o Modo Quase ligado.
+  useEffect(() => {
+    getAiPreferences()
+      .then((p) => setAlmostMode(!p.only_pantry))
+      .catch(() => {});
+  }, []);
+
   async function onGenerate() {
     setLoading(true);
     setResult(null);
     try {
-      setResult(await generateRecipes({ meal_type: mealType, almost_mode: almostMode }));
+      setResult(
+        await generateRecipes({ meal_type: mealType, almost_mode: almostMode, day_start: startOfLocalDayIso(new Date()) }),
+      );
     } finally {
       setLoading(false);
     }

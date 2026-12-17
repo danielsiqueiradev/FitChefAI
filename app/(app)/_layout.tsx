@@ -7,7 +7,8 @@ const TITLES: Record<string, string> = {
   pantry: 'Despensa',
   recipes: 'Receitas',
   profile: 'Perfil',
-  'admin-ai': 'Configurar IA',
+  'ai-settings': 'Configurar IA',
+  'admin-ai': 'Chave da IA',
 };
 
 /** Área logada: barra superior (Voltar / Início) em todas as telas e menu inferior fixo. */

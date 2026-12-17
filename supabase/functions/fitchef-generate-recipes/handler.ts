@@ -3,6 +3,16 @@
 import { filterRecipes } from '../_shared/recipe-filter.ts';
 import { normalizeUnits } from '../_shared/unit-normalize.ts';
 import { sanitizeLlmRecipes } from '../_shared/llm-sanitize.ts';
+import {
+  DEFAULT_AI_PREFERENCES,
+  remainingMacros,
+  validateAiPreferences,
+  withinPrepTime,
+  withoutDietTerms,
+  type AiPreferences,
+  type MacroValues,
+  type ModelTier,
+} from '../_shared/ai-preferences.ts';
 import { parseRecipes } from '../_shared/recipe-schema.ts';
 import type { Recipe, Unit } from '../_shared/recipe-schema.ts';
 import { buildPrompt } from '../_shared/prompt.ts';
@@ -14,9 +24,11 @@ export type DbMealType = (typeof MEAL_TYPES)[number];
 export interface GenerateRequest {
   meal_type: DbMealType;
   almost_mode?: boolean;
+  /** Início do dia local do usuário (ISO), para somar o que já foi consumido hoje. */
+  day_start?: string | null;
 }
 
-export type SavedRecipe = Recipe & { id: string; meal_type: DbMealType };
+export type SavedRecipe = Recipe & { id: string; meal_type: DbMealType; servings: number };
 
 export interface GenerateResponse {
   recipes: SavedRecipe[];
@@ -49,11 +61,15 @@ export interface HandlerDeps {
   /** Active_Pantry_Items: quantity > 0 e archived_at nulo. */
   loadActivePantry(req: Request, userId: string): Promise<PantryRow[]>;
   /** Chama o LLM e devolve o valor bruto de `recipes`. Lança erro com `code`. */
-  callLlm(prompt: { system: string; user: string }): Promise<unknown>;
+  callLlm(prompt: { system: string; user: string }, tier: ModelTier): Promise<unknown>;
   /** Grava as Recipes e devolve os ids, na mesma ordem. */
-  saveRecipes(req: Request, userId: string, mealType: DbMealType, recipes: Recipe[]): Promise<string[]>;
+  saveRecipes(req: Request, userId: string, mealType: DbMealType, recipes: Recipe[], servings: number): Promise<string[]>;
   /** Títulos das receitas geradas recentemente, para o LLM não repetir. Opcional. */
   loadRecentTitles?(req: Request, userId: string): Promise<string[]>;
+  /** Preferências da tela "Configurar IA" (linha bruta do banco, validada aqui). Opcional. */
+  loadPreferences?(req: Request, userId: string): Promise<unknown | null>;
+  /** Soma dos macros das receitas feitas desde `dayStart`. Opcional. */
+  loadConsumedSince?(req: Request, userId: string, dayStart: string): Promise<MacroValues>;
   now(): Date;
 }
 
@@ -87,7 +103,14 @@ export function validateGenerateRequest(
   if (b.almost_mode !== undefined && typeof b.almost_mode !== 'boolean') {
     return { ok: false, error: 'almost_mode deve ser boolean' };
   }
-  return { ok: true, value: { meal_type: b.meal_type as DbMealType, almost_mode: b.almost_mode === true } };
+  let day_start: string | null = null;
+  if (b.day_start !== undefined && b.day_start !== null) {
+    if (typeof b.day_start !== 'string' || Number.isNaN(Date.parse(b.day_start))) {
+      return { ok: false, error: 'day_start deve ser uma data ISO' };
+    }
+    day_start = new Date(b.day_start).toISOString();
+  }
+  return { ok: true, value: { meal_type: b.meal_type as DbMealType, almost_mode: b.almost_mode === true, day_start } };
 }
 
 const EMPTY_MACROS: PromptMacroTargets = {
@@ -118,7 +141,7 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
     }
     const parsedReq = validateGenerateRequest(body);
     if (!parsedReq.ok) return err(400, 'invalid_request', parsedReq.error);
-    const { meal_type: mealType, almost_mode: almostMode } = parsedReq.value;
+    const { meal_type: mealType, almost_mode: almostMode, day_start: dayStart } = parsedReq.value;
 
     let profile: ProfileData | null;
     let pantry: PantryRow[];
@@ -132,24 +155,40 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
     if (pantry.length === 0) return json(200, { recipes: [], reason: 'empty_pantry' });
 
     const restrictions = profile?.restrictions ?? [];
-    // Falhar ao ler o histórico não deve impedir a geração.
+    // Histórico, preferências e consumo do dia são opcionais: falhar ao ler não impede a geração.
     const recentTitles = deps.loadRecentTitles
       ? await deps.loadRecentTitles(req, user.id).catch(() => [] as string[])
       : [];
+    const rawPrefs = deps.loadPreferences ? await deps.loadPreferences(req, user.id).catch(() => null) : null;
+    const checkedPrefs = rawPrefs ? validateAiPreferences(rawPrefs) : null;
+    const prefs: AiPreferences = checkedPrefs && checkedPrefs.ok ? checkedPrefs.value : DEFAULT_AI_PREFERENCES;
+    const macros = profile?.macros ?? EMPTY_MACROS;
+    let remaining: MacroValues | null = null;
+    if (prefs.use_macros && dayStart && deps.loadConsumedSince && macros.daily_kcal_target > 0) {
+      const consumed = await deps.loadConsumedSince(req, user.id, dayStart).catch(() => null);
+      if (consumed) {
+        remaining = remainingMacros(
+          { kcal: macros.daily_kcal_target, protein_g: macros.protein_target_g, carbs_g: macros.carbs_target_g, fat_g: macros.fat_target_g },
+          consumed,
+        );
+      }
+    }
     const promptPantry: PromptPantryItem[] = pantry.map((p) => ({ ...p }));
     const prompt = buildPrompt({
       pantry: promptPantry,
       restrictions,
-      macros: profile?.macros ?? EMPTY_MACROS,
+      macros,
       mealType,
       almostMode,
       today: deps.now(),
       recentTitles,
+      preferences: prefs,
+      remaining,
     });
 
     let raw: unknown;
     try {
-      raw = await deps.callLlm(prompt);
+      raw = await deps.callLlm(prompt, prefs.model_tier);
     } catch (e) {
       const code = (e as { code?: string }).code;
       if (code === 'invalid_llm_output') return err(502, 'invalid_llm_output', 'O LLM retornou uma resposta inválida');
@@ -159,17 +198,22 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
     const parsed = parseRecipes(sanitizeLlmRecipes(raw));
     if (!parsed.ok) return err(502, 'invalid_llm_output', 'O LLM retornou JSON fora do schema de Recipe');
 
-    const accepted = filterRecipes(normalizeUnits(parsed.value, pantry), { pantry, restrictions, almostMode });
+    const accepted = withinPrepTime(
+      withoutDietTerms(filterRecipes(normalizeUnits(parsed.value, pantry), { pantry, restrictions, almostMode }), prefs.diet_tags),
+      prefs.max_prep_minutes,
+    );
     if (accepted.length === 0) return json(200, { recipes: [] });
 
     let ids: string[];
     try {
-      ids = await deps.saveRecipes(req, user.id, mealType, accepted);
+      ids = await deps.saveRecipes(req, user.id, mealType, accepted, prefs.servings);
     } catch (e) {
       return err(500, 'internal_error', `Falha ao salvar receitas: ${(e as Error).message}`);
     }
     if (ids.length !== accepted.length) return err(500, 'internal_error', 'Falha ao salvar receitas');
 
-    return json(200, { recipes: accepted.map((r, i) => ({ ...r, id: ids[i], meal_type: mealType })) });
+    return json(200, {
+      recipes: accepted.map((r, i) => ({ ...r, id: ids[i], meal_type: mealType, servings: prefs.servings })),
+    });
   };
 }

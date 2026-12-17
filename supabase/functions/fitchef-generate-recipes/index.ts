@@ -1,7 +1,7 @@
 // Edge Function fitchef-generate-recipes (Deno). Lê e grava com o JWT do usuário (RLS).
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 import { callLlm } from '../_shared/llm-client.ts';
-import { resolveLlmConfig, type LlmSettingsRow } from '../_shared/llm-settings.ts';
+import { applyModelTier, resolveLlmConfig, tierTimeoutMs, type LlmSettingsRow } from '../_shared/llm-settings.ts';
 import { createHandler, type HandlerDeps, type PantryRow, type ProfileData } from './handler.ts';
 
 // Só o service_role lê llm_settings (a chave editada pelo administrador).
@@ -73,13 +73,15 @@ const deps: HandlerDeps = {
     return (data ?? []).map((r) => ({ ...r, quantity: Number(r.quantity) })) as PantryRow[];
   },
 
-  callLlm: async (prompt) => callLlm(prompt, await currentLlmConfig()),
+  callLlm: async (prompt, tier) =>
+    callLlm(prompt, applyModelTier(await currentLlmConfig(), tier, Deno.env), fetch, tierTimeoutMs(tier)),
 
-  async saveRecipes(req, userId, mealType, recipes) {
+  async saveRecipes(req, userId, mealType, recipes, servings) {
     const rows = recipes.map((r) => ({
       user_id: userId,
       title: r.title,
       meal_type: mealType,
+      servings,
       prep_time_minutes: r.prep_time_minutes,
       ingredients_used: r.ingredients,
       instructions: r.instructions,
@@ -99,6 +101,35 @@ const deps: HandlerDeps = {
       .limit(15);
     if (error) throw new Error(error.message);
     return [...new Set((data ?? []).map((r: { title: string }) => r.title))];
+  },
+
+  async loadPreferences(req, userId) {
+    const { data, error } = await userClient(req)
+      .from('ai_preferences')
+      .select('model_tier, diet_tags, max_prep_minutes, servings, creativity, only_pantry, use_macros, notes')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ?? null;
+  },
+
+  async loadConsumedSince(req, userId, dayStart) {
+    const { data, error } = await userClient(req)
+      .from('generated_recipes')
+      .select('macros')
+      .eq('user_id', userId)
+      .gte('cooked_at', dayStart);
+    if (error) throw new Error(error.message);
+    const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+    return (data ?? []).reduce(
+      (acc, r: { macros: Record<string, unknown> | null }) => ({
+        kcal: acc.kcal + n(r.macros?.kcal),
+        protein_g: acc.protein_g + n(r.macros?.protein_g),
+        carbs_g: acc.carbs_g + n(r.macros?.carbs_g),
+        fat_g: acc.fat_g + n(r.macros?.fat_g),
+      }),
+      { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
+    );
   },
 
   now: () => new Date(),

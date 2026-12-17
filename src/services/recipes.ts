@@ -22,6 +22,8 @@ export interface RecipeIngredient {
 
 export interface Recipe {
   id?: string;
+  /** Porções que a receita rende (macros são por porção). */
+  servings?: number;
   title: string;
   prep_time_minutes: number;
   difficulty: 'easy' | 'medium' | 'hard';
@@ -40,6 +42,8 @@ export type RecipeErrorCode =
 export interface GenerateRecipesParams {
   meal_type: MealType;
   almost_mode?: boolean;
+  /** Início do dia local (ISO), para a IA saber o que já foi consumido hoje. */
+  day_start?: string;
 }
 
 export type GenerateRecipesResult =
@@ -69,7 +73,7 @@ export async function generateRecipes(
   params: GenerateRecipesParams,
 ): Promise<GenerateRecipesResult> {
   const { data, error } = await supabase.functions.invoke('fitchef-generate-recipes', {
-    body: { meal_type: params.meal_type, almost_mode: params.almost_mode ?? false },
+    body: { meal_type: params.meal_type, almost_mode: params.almost_mode ?? false, day_start: params.day_start ?? null },
   });
   if (error) {
     return { ok: false, ...(await extractErrorCode(error)) };

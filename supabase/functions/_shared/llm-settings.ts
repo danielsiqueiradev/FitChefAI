@@ -80,3 +80,29 @@ export async function testLlmConnection(
   else reason = 'invalid_key';
   return { ok: false, reason, status: res.status, message: TEST_MESSAGES[reason] };
 }
+
+export type ModelTierId = 'fast' | 'balanced' | 'advanced';
+
+export const DEFAULT_FAST_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_ADVANCED_MODEL = 'gemini-3.5-flash';
+
+/**
+ * Escolhe o modelo pelo nível pedido na tela "Configurar IA".
+ * - balanced: o modelo configurado (banco ou segredo), sem mudanças.
+ * - fast / advanced: LLM_MODEL_FAST / LLM_MODEL_ADVANCED (ou os padrões acima).
+ * O modelo configurado e os reservas continuam como reserva, então a geração não falha
+ * só porque o modelo do nível está indisponível.
+ */
+export function applyModelTier(config: LlmConfig, tier: ModelTierId, env: Env): LlmConfig {
+  if (tier === 'balanced') return config;
+  const wanted =
+    tier === 'fast'
+      ? nonEmpty(env.get('LLM_MODEL_FAST')) ?? DEFAULT_FAST_MODEL
+      : nonEmpty(env.get('LLM_MODEL_ADVANCED')) ?? DEFAULT_ADVANCED_MODEL;
+  if (wanted === config.model) return config;
+  const fallbacks = [config.model, ...(config.fallbackModels ?? [])].filter((m, i, a) => m !== wanted && a.indexOf(m) === i);
+  return { ...config, model: wanted, fallbackModels: fallbacks };
+}
+
+/** Tempo máximo de espera por nível: modelos maiores pensam mais antes de responder. */
+export const tierTimeoutMs = (tier: ModelTierId) => (tier === 'advanced' ? 90_000 : 60_000);
