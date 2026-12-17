@@ -2,7 +2,7 @@
 
 ## Overview
 
-Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já está pronta. A tarefa 10 adiciona as regras de porcionamento do Requirement 7, e a 10.1 já foi feita. A tarefa 12 adiciona o limite de uso da IA do Requirement 8. A tarefa 14 adiciona os avisos em pop-up do Requirement 9. A tarefa 16 adiciona o demonstrativo de uso do Gemini e o alerta por email do Requirement 10.
+Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já está pronta. A tarefa 10 adiciona as regras de porcionamento do Requirement 7, e a 10.1 já foi feita. A tarefa 12 adiciona o limite de uso da IA do Requirement 8. A tarefa 14 adiciona os avisos em pop-up do Requirement 9. A tarefa 16 adiciona o demonstrativo de uso do Gemini e o alerta por email do Requirement 10. A tarefa 18 adiciona os nomes regionais de alimentos do Requirement 11.
 
 ## Tasks
 
@@ -321,7 +321,43 @@ Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já 
   - Rodar vitest e os dois `tsc`, aplicar a migração 0010, publicar as Edge Functions, conferir a tela de admin com uma prévia, atualizar o README e fazer commit
   - Pedir ao administrador para criar a conta no Resend e definir `RESEND_API_KEY` com `supabase secrets set`, e testar um alerta com limite baixo. Perguntar ao usuário se houver dúvidas.
 
+- [ ] 18. Implementar os nomes regionais de alimentos
+  - [ ] 18.1 Criar `_shared/synonyms.ts`
+    - `SYNONYM_GROUPS` com os grupos do design, `synonymCanonical`, `sameFood` e `expandTerms`, com nomes normalizados
+    - _Requirements: 11.7_
+  - [ ] 18.2 Usar sinônimos no filtro de restrições e nas restrições prontas
+    - `matchesRestriction` casa por Synonym_Group; `dietBlockedTerms` passa por `expandTerms`
+    - _Requirements: 11.1, 11.2_
+  - [ ]* 18.3 Escrever property test da restrição invariante a sinônimos
+    - **Property 28: Restrição invariante a sinônimos**
+    - **Validates: Requirements 11.1, 11.2, 11.7**
+  - [ ] 18.4 Usar sinônimos na Portion_Category
+    - `portionCategory` consulta o Synonym_Group antes das listas de termos
+    - _Requirements: 11.4_
+  - [ ]* 18.5 Escrever property test da categoria por sinônimo
+    - **Property 29: Categoria de porção igual para sinônimos**
+    - **Validates: Requirements 11.4, 11.7**
+  - [ ] 18.6 Implementar `resolveSynonymMissing` no Almost_Mode e a frase do prompt
+    - Reescrever o faltante que é sinônimo de um item em estoque, com unidade compatível e quantidade até o estoque; rodar antes de `filterRecipes`
+    - Pedir no prompt o nome do ingrediente exatamente como está na despensa
+    - _Requirements: 11.5, 11.6_
+  - [ ]* 18.7 Escrever property test do Almost_Mode com sinônimo
+    - **Property 30: Almost_Mode reconhece sinônimo em estoque**
+    - **Validates: Requirements 11.6**
+  - [ ] 18.8 Usar sinônimos nos candidatos à troca
+    - O `Substitution_Service` descarta candidatos do mesmo grupo de uma restrição ou termo pronto
+    - _Requirements: 11.3_
+  - [ ]* 18.9 Escrever testes de exemplo dos nomes regionais
+    - Troca respeitando sinônimo de restrição, frase do prompt e faltante reescrito no Almost_Mode
+    - _Requirements: 11.3, 11.5, 11.6_
+
+- [ ] 19. Checkpoint - nomes regionais
+  - Rodar vitest e os dois `tsc`, publicar `fitchef-generate-recipes` e `suggest-substitute`, atualizar o README e fazer commit. Perguntar ao usuário se houver dúvidas.
+
 ## Notes
+
+- A tarefa 18.8 depende do Substitution_Service da Entrega 3.
+- O dicionário de sinônimos é extensível: novos grupos entram só adicionando linhas em `SYNONYM_GROUPS`.
 
 - A tarefa 16 precisa do segredo `RESEND_API_KEY`, que só o administrador pode criar. Sem ele, o demonstrativo funciona e o email fica desligado.
 
@@ -364,7 +400,10 @@ Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já 
   { "id": 23, "tasks": ["16.11"] },
   { "id": 24, "tasks": ["16.12"] },
   { "id": 25, "tasks": ["16.13", "16.14"] },
-  { "id": 26, "tasks": ["17"] }
+  { "id": 26, "tasks": ["17", "18.1"] },
+  { "id": 27, "tasks": ["18.2", "18.3", "18.4", "18.5", "18.6", "18.8"] },
+  { "id": 28, "tasks": ["18.7", "18.9"] },
+  { "id": 29, "tasks": ["19"] }
 ]
 }
 ```

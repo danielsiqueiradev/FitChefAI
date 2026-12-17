@@ -378,6 +378,40 @@ Tela `admin-ai.tsx`, seção "Uso da IA":
 
 Dependência externa: o administrador cria a conta no Resend e define `RESEND_API_KEY` com `supabase secrets set`. O agente não mexe em segredos de produção.
 
+### Nomes regionais de alimentos (Ingredient_Synonyms)
+
+Um mesmo alimento tem nomes diferentes pelo Brasil: mandioca/aipim/macaxeira, tangerina/mexerica/bergamota/pocã, abóbora/jerimum, entre outros. Sem isso, uma restrição a "aipim" não pega uma receita com "mandioca", e as faixas de porção não classificam o item. O módulo resolve isso por um dicionário de sinônimos, usado tanto no filtro de restrições quanto na classificação de porção e na troca.
+
+Lógica pura em `_shared/synonyms.ts`:
+
+```ts
+interface SynonymGroup { canonical: string; category: PortionCategory; terms: string[] }
+const SYNONYM_GROUPS: SynonymGroup[];                 // dicionário fixo, nomes normalizados
+synonymCanonical(name: string): string | null;       // Canonical_Name do grupo, ou null
+sameFood(a: string, b: string): boolean;              // a e b no mesmo grupo (ou iguais como palavra)
+expandTerms(terms: string[]): string[];               // acrescenta os sinônimos de cada termo
+```
+
+Grupos iniciais (lista extensível; termos normalizados, sem acento):
+- `mandioca`: mandioca, aipim, macaxeira — `carb_cooked`
+- `tangerina`: tangerina, mexerica, mimosa, bergamota, pocan, vergamota — `other`
+- `abobora`: abobora, jerimum, moranga — `carb_cooked`
+- `amendoim`: amendoim, mendoim — `other` (importa para a restrição de amendoim)
+- `maracuja`: maracuja, maracuja-azedo — `other`
+- `beterraba`: beterraba — `other`
+- `mexilhao`: mexilhao, marisco — `other`
+- `carne_bovina`: carne, carne de vaca, carne de boi, bife — `protein`
+- `farinha_mandioca`: farinha de mandioca, farofa — `other`
+
+Como entra no que já existe:
+- **Restrições (`recipe-filter.ts`).** `matchesRestriction` passa a aceitar como match quando o nome do ingrediente e o termo da restrição estão no mesmo Synonym_Group, além da checagem de substring atual. Assim, "aipim" na restrição derruba uma receita com "mandioca" (Req. 11.1).
+- **Restrições prontas (`ai-preferences.ts`).** `dietBlockedTerms` passa por `expandTerms`, então "amendoim" também bloqueia "mendoim" (Req. 11.2). A mesma expansão vale para o `Substitution_Service`, que já usa `dietBlockedTerms` e `matchesDietTerm` (Req. 11.3).
+- **Porção (`portion-rules.ts`).** `portionCategory` consulta o Synonym_Group antes das listas de termos: se o nome pertence a um grupo, usa a categoria dele (Req. 11.4). "aipim" vira `carb_cooked` como "mandioca".
+- **Almost_Mode (`recipe-filter.ts`).** Novo passo `resolveSynonymMissing(recipe, pantry)` roda antes de `filterRecipes`: um ingrediente com `in_stock: false` cujo nome está no mesmo grupo de um Active_Pantry_Item é reescrito para `in_stock: true` com o `pantry_item_id`, a unidade e o nome desse item, quando a unidade é compatível e a quantidade cabe. Assim, o usuário com "macaxeira" cadastrada não vê a receita pedir para comprar "aipim" (Req. 11.6).
+- **Prompt (`prompt.ts`).** A regra de unidades já pede o `pantry_item_id` exato; uma frase a mais pede para usar o nome do ingrediente exatamente como aparece na lista da despensa (Req. 11.5). O dicionário fica no servidor, não no prompt, porque a conferência é determinística.
+
+O dicionário é a única fonte dos grupos e é reusado pelo app e pelas Edge Functions, como os outros módulos de `_shared`. Novos grupos entram só adicionando linhas em `SYNONYM_GROUPS`.
+
 ### Consumption_Service
 
 ```sql
@@ -484,6 +518,7 @@ Biblioteca: **Vitest** com **fast-check** para property-based tests, no mínimo 
   - salvar o destinatário (10.18).
 
   Os testes de integração cobrem os grants das tabelas (10.4) e a deduplicação com alertas simultâneos (10.16).
+- **Nomes regionais:** os Properties 28 a 30 rodam com fast-check sobre `synonyms.ts`, `recipe-filter.ts` e `portion-rules.ts`. Os testes de exemplo cobrem a troca que respeita o sinônimo de uma restrição (11.3), a frase do prompt sobre o nome cadastrado (11.5) e o Almost_Mode que reescreve o faltante (11.6).
 - **Avisos:** os Properties 19 a 21 rodam com fast-check sobre `notices.ts`. Os testes com React Native Testing Library cobrem estes casos:
   - as ações do pop-up de limite (9.2) e a tabela de ações (9.5);
   - fechar pelo botão, pelo fundo, por Esc e pelo voltar sem executar a ação (9.7);
@@ -667,3 +702,21 @@ O resultado é comparado a um modelo de referência escrito à parte no teste.
 *For any* instante entre 2020 e 2035, `providerDay` devolve a mesma data que `Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' })`. `providerResetAt` é sempre posterior ao instante, por no máximo 25 horas, e cai na meia-noite de Los Angeles.
 
 **Validates: Requirements 10.17**
+
+### Property 28: Restrição invariante a sinônimos
+
+*For any* Recipe, lista de Restrictions e par de nomes do mesmo Synonym_Group, trocar o nome de um ingrediente ou de uma restrição por outro nome do mesmo grupo não muda a decisão de `filterRecipes` sobre aceitar ou descartar a Recipe.
+
+**Validates: Requirements 11.1, 11.2, 11.7**
+
+### Property 29: Categoria de porção igual para sinônimos
+
+*For any* par de nomes do mesmo Synonym_Group, `portionCategory` devolve a mesma categoria para os dois, igual à categoria do grupo.
+
+**Validates: Requirements 11.4, 11.7**
+
+### Property 30: Almost_Mode reconhece sinônimo em estoque
+
+*For any* Recipe em Almost_Mode e despensa, todo ingrediente ausente cujo nome está no mesmo Synonym_Group de um Active_Pantry_Item, com unidade compatível e quantidade até o estoque, é reescrito por `resolveSynonymMissing` para `in_stock: true` com o `pantry_item_id` desse item. Os demais ingredientes ficam inalterados.
+
+**Validates: Requirements 11.6**

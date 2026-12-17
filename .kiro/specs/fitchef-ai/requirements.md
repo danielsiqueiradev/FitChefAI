@@ -62,6 +62,9 @@ Premissas adotadas:
 - **Usage_Alerter**: Parte das Edge Functions que decide e envia os alertas de cota por email.
 - **Alert_Recipient**: Email que recebe os alertas. O padrão é `siqdaniel@gmail.com`, editável pelo Admin_User.
 - **Email_Provider**: Serviço de envio de email (Resend), acessado com o segredo `RESEND_API_KEY`.
+- **Synonym_Group**: Conjunto de nomes que se referem ao mesmo alimento em regiões diferentes do Brasil (ex.: `mandioca`, `aipim`, `macaxeira`). Cada grupo tem um nome canônico.
+- **Ingredient_Synonyms**: Tabela do FitChef_App que lista os Synonym_Groups e, para cada um, o nome canônico, a lista de sinônimos e a Portion_Category.
+- **Canonical_Name**: Nome canônico de um Synonym_Group, usado na classificação e nas mensagens.
 - **Default_Servings**: Número de porções usado quando o usuário não configurou porções na tela "Configurar IA". O valor é 1.
 
 ## Requirements
@@ -236,3 +239,17 @@ Premissas adotadas:
 16. THE Usage_Alerter SHALL marcar o alerta como enviado numa operação atômica, de modo que pedidos simultâneos enviem no máximo um email por modelo, tipo de alerta e Provider_Day.
 17. THE Usage_Alerter SHALL calcular o Provider_Day no fuso `America/Los_Angeles`, inclusive nas trocas de horário de verão.
 18. WHEN o Admin_User salva um Alert_Recipient em formato de email válido, THE FitChef_App SHALL persistir o novo destinatário.
+
+### Requirement 11: Nomes Regionais de Alimentos
+
+**User Story:** Como usuário, quero que o app entenda que "aipim", "macaxeira" e "mandioca" são o mesmo alimento, para que minhas restrições e as regras de porção funcionem com o nome que eu uso na minha região.
+
+#### Acceptance Criteria
+
+1. IF um ingrediente de uma Recipe pertence ao mesmo Synonym_Group de uma Restriction, THEN THE Recipe_Generator SHALL descartar essa Recipe, mesmo quando os nomes escritos são diferentes.
+2. IF um ingrediente de uma Recipe pertence ao mesmo Synonym_Group de um termo de uma restrição pronta marcada, THEN THE Recipe_Generator SHALL descartar essa Recipe.
+3. WHEN o Substitution_Service filtra os candidatos à troca, THE Substitution_Service SHALL descartar os itens que pertencem ao mesmo Synonym_Group de uma Restriction ou de um termo de restrição pronta.
+4. WHEN o Recipe_Generator define a Portion_Category de um ingrediente, THE Recipe_Generator SHALL atribuir a Portion_Category do Synonym_Group quando o nome pertence a um.
+5. THE Recipe_Generator SHALL instruir o LLM a usar o nome do ingrediente exatamente como está cadastrado no Pantry_Item correspondente.
+6. WHERE o Almost_Mode está ativo, IF um ingrediente ausente pertence ao mesmo Synonym_Group de um Active_Pantry_Item, THEN THE Recipe_Generator SHALL tratar esse ingrediente como em estoque, referenciando esse Active_Pantry_Item.
+7. THE FitChef_App SHALL reconhecer os nomes de um Synonym_Group sem diferenciar maiúsculas, minúsculas e acentos.
