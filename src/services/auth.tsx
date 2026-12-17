@@ -1,6 +1,10 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Platform } from 'react-native';
 import { supabase } from './supabase';
+
+/** Site publicado, usado como destino do link de confirmação quando o cadastro é feito no celular. */
+const SITE_URL = process.env.EXPO_PUBLIC_SITE_URL || 'https://fitchefai-mu.vercel.app';
 
 type AuthContextValue = {
   session: Session | null;
@@ -67,7 +71,8 @@ export async function signIn(email: string, password: string): Promise<AuthResul
 export async function signUp(email: string, password: string): Promise<AuthResult> {
   const address = email.trim();
   // No navegador, o link de confirmação volta para o próprio site (Vercel ou localhost).
-  const emailRedirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
+  // No celular não existe window.location: o link abre o site publicado.
+  const emailRedirectTo = Platform.OS === 'web' && typeof window !== 'undefined' && window.location ? window.location.origin : SITE_URL;
   const { data, error } = await supabase.auth.signUp({
     email: address,
     password,

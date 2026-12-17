@@ -1,5 +1,6 @@
 import '../global.css';
 import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, View } from 'react-native';
 import { AuthProvider, useSession } from '../src/services/auth';
 import { loadWebFonts } from '../src/theme/fonts';
@@ -32,6 +33,8 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <AuthProvider>
+      {/* Ícones claros na barra de status: as telas usam o tema escuro. */}
+      <StatusBar style="light" />
       <RootNavigator />
     </AuthProvider>
   );

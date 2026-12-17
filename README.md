@@ -184,6 +184,21 @@ npx supabase functions deploy admin-llm-config
 
 Em **Authentication → URL Configuration**, coloque a URL do site em **Site URL** e em **Redirect URLs**.
 
+### Android (EAS Build)
+
+O app Android é gerado na nuvem pelo [EAS Build](https://docs.expo.dev/build/introduction/), sem precisar do Android SDK local. Pacote: `com.danielsiqueira.fitchefai`.
+
+```bash
+npx eas-cli login
+npx eas-cli init                      # vincula o projeto à sua conta Expo (uma vez)
+npx eas-cli env:create --environment preview --environment production --name EXPO_PUBLIC_SUPABASE_URL --value https://<project-ref>.supabase.co --visibility plaintext
+npx eas-cli env:create --environment preview --environment production --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value <chave-anon> --visibility plaintext
+npx eas-cli build --platform android --profile preview     # APK para instalar direto no celular
+npx eas-cli build --platform android --profile production  # AAB para a Play Store
+```
+
+O `.env` não vai para o build na nuvem (está no `.gitignore`), por isso as duas variáveis públicas ficam nas variáveis de ambiente do EAS. No primeiro build, o EAS pergunta se deve gerar a chave de assinatura do Android; responda que sim e ele guarda a chave na sua conta.
+
 ### Vercel
 
 O `vercel.json` já define o build (`npx expo export --platform web`) e a pasta de saída (`dist`). No painel do Vercel:
