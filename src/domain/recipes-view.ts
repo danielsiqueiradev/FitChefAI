@@ -1,5 +1,6 @@
 // Lógica pura da tela de Receitas (sem I/O), testável com Vitest.
 import { normalize } from './pantry-view';
+import { relativeDay } from './home';
 
 export interface RecipeMacros {
   kcal: number;
@@ -159,6 +160,68 @@ export function groupByMeal(list: SavedRecipe[]): RecipeGroup[] {
     .map(([key, recipes]) => ({
       key: key === '' ? null : key,
       label: key === '' ? 'Outras' : mealLabel(key) ?? key,
+      recipes,
+    }));
+}
+
+export interface CookedDayGroup {
+  /** Chave do dia local no formato AAAA-MM-DD, usada como id do grupo. */
+  key: string;
+  /** Rótulo relativo: "hoje", "ontem" ou "há N dias". */
+  label: string;
+  /** Macros somados das receitas feitas nesse dia. */
+  totals: RecipeMacros;
+  recipes: SavedRecipe[];
+}
+
+/** Chave do dia local (AAAA-MM-DD) de uma data ISO. Data inválida vira ''. */
+function localDayKey(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (x: number) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Soma os macros de uma lista de receitas, arredondando cada total. */
+export function sumMacros(list: Pick<SavedRecipe, 'macros'>[]): RecipeMacros {
+  const t = list.reduce(
+    (acc, r) => ({
+      kcal: acc.kcal + n(r.macros?.kcal),
+      protein_g: acc.protein_g + n(r.macros?.protein_g),
+      carbs_g: acc.carbs_g + n(r.macros?.carbs_g),
+      fat_g: acc.fat_g + n(r.macros?.fat_g),
+    }),
+    { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
+  );
+  return {
+    kcal: Math.round(t.kcal),
+    protein_g: Math.round(t.protein_g),
+    carbs_g: Math.round(t.carbs_g),
+    fat_g: Math.round(t.fat_g),
+  };
+}
+
+/**
+ * Agrupa as receitas feitas pelo dia em que foram cozinhadas (`cooked_at`), do mais
+ * recente para o mais antigo, com o total de macros de cada dia. Receitas sem
+ * `cooked_at` são ignoradas. `now` só define o rótulo relativo ("hoje", "ontem").
+ */
+export function groupByCookedDay(list: SavedRecipe[], now: Date): CookedDayGroup[] {
+  const groups = new Map<string, SavedRecipe[]>();
+  for (const r of list) {
+    if (!r.cooked_at) continue;
+    const key = localDayKey(r.cooked_at);
+    if (!key) continue;
+    const bucket = groups.get(key);
+    if (bucket) bucket.push(r);
+    else groups.set(key, [r]);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
+    .map(([key, recipes]) => ({
+      key,
+      label: relativeDay(recipes[0].cooked_at as string, now),
+      totals: sumMacros(recipes),
       recipes,
     }));
 }

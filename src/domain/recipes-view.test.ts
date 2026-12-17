@@ -2,10 +2,12 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   FILTERS,
+  groupByCookedDay,
   ingredientAmount,
   pantryMatch,
   recipeMeta,
   recipeTags,
+  sumMacros,
   visibleRecipes,
   type SavedRecipe,
 } from './recipes-view';
@@ -133,5 +135,47 @@ describe('modos de geração na lista', () => {
     expect(perPortion(0.75, 4)).toBe(0.188);
     expect(perPortion(3, 1)).toBe(3);
     expect(perPortion(3, null)).toBe(3);
+  });
+});
+
+describe('sumMacros', () => {
+  it('soma e arredonda cada macro', () => {
+    expect(
+      sumMacros([
+        { macros: { kcal: 280.4, protein_g: 22.2, carbs_g: 38, fat_g: 3.1 } },
+        { macros: { kcal: 290.1, protein_g: 23.3, carbs_g: 40, fat_g: 4.4 } },
+      ]),
+    ).toEqual({ kcal: 571, protein_g: 46, carbs_g: 78, fat_g: 8 });
+  });
+  it('lista vazia soma zero', () => {
+    expect(sumMacros([])).toEqual({ kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
+  });
+});
+
+describe('groupByCookedDay', () => {
+  const now = new Date('2026-12-17T12:00:00');
+  const cooked = (id: string, cooked_at: string | null, kcal: number) =>
+    base({ id, cooked_at, macros: { kcal, protein_g: 10, carbs_g: 20, fat_g: 5 } });
+
+  it('agrupa pelo dia local do cooked_at, do mais recente ao mais antigo, e ignora não feitas', () => {
+    const groups = groupByCookedDay(
+      [
+        cooked('a', '2026-12-17T08:00:00', 300),
+        cooked('b', '2026-12-17T20:00:00', 500),
+        cooked('c', '2026-12-16T13:00:00', 400),
+        cooked('d', null, 999),
+      ],
+      now,
+    );
+    expect(groups.map((g) => g.key)).toEqual(['2026-12-17', '2026-12-16']);
+    expect(groups[0].label).toBe('hoje');
+    expect(groups[1].label).toBe('ontem');
+    expect(groups[0].recipes.map((r) => r.id)).toEqual(['a', 'b']);
+    expect(groups[0].totals.kcal).toBe(800);
+    expect(groups[1].totals.kcal).toBe(400);
+  });
+
+  it('sem receitas feitas devolve lista vazia', () => {
+    expect(groupByCookedDay([cooked('x', null, 100)], now)).toEqual([]);
   });
 });

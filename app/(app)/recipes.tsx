@@ -4,6 +4,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, Text, TextInput, View,
 import { relativeDay, startOfLocalDayIso } from '../../src/domain/home';
 import {
   FILTERS,
+  groupByCookedDay,
   groupByMeal,
   ingredientAmount,
   pantryMatch,
@@ -1329,6 +1330,9 @@ export function RecipesView({
 
   const visible = useMemo(() => visibleRecipes(recipes ?? [], filter, query), [recipes, filter, query]);
   const groups = useMemo(() => groupByMeal(visible), [visible]);
+  // No filtro "Feitas", agrupa pelo dia em que a receita foi cozinhada, com o total de macros do dia.
+  const byDay = filter === 'Feitas';
+  const dayGroups = useMemo(() => (byDay ? groupByCookedDay(visible, now) : []), [byDay, visible, now]);
   const open = recipes?.find((r) => r.id === openId) ?? null;
 
   function patch(id: string, changes: Partial<SavedRecipe>) {
@@ -1443,6 +1447,70 @@ export function RecipesView({
           {recipes === null ? (
             <View className="items-center py-10">
               <ActivityIndicator color={MINT} />
+            </View>
+          ) : byDay && dayGroups.length > 0 ? (
+            <View className="gap-8">
+              {dayGroups.map((g) => {
+                const isOpen = !collapsed.has(g.key);
+                return (
+                  <View key={g.key} className="gap-4">
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: isOpen }}
+                      accessibilityLabel={`${g.label}, ${g.recipes.length} ${g.recipes.length === 1 ? 'receita feita' : 'receitas feitas'}, ${g.totals.kcal} kcal`}
+                      accessibilityHint={isOpen ? 'Toque para recolher' : 'Toque para expandir'}
+                      onPress={() => toggleGroup(g.key)}
+                      className="gap-3 rounded-2xl border border-line bg-surface p-4"
+                    >
+                      <View className="flex-row items-center gap-3">
+                        <Text accessibilityRole="header" className={`text-sm font-semibold uppercase tracking-wider text-fg/80 ${fontSans}`}>
+                          {g.label}
+                        </Text>
+                        <View className="h-px flex-1 bg-line" />
+                        <Text className={`text-xs text-muted ${fontMono}`}>
+                          {g.recipes.length} {g.recipes.length === 1 ? 'receita' : 'receitas'}
+                        </Text>
+                        <View style={{ transform: [{ rotate: isOpen ? '0deg' : '-90deg' }] }}>
+                          <ChevronDownIcon size={18} color="#CFE8DD" />
+                        </View>
+                      </View>
+                      <View className="flex-row flex-wrap gap-x-5 gap-y-1">
+                        {(
+                          [
+                            [g.totals.kcal, 'kcal', ''],
+                            [g.totals.protein_g, 'Proteína', 'g'],
+                            [g.totals.carbs_g, 'Carbo', 'g'],
+                            [g.totals.fat_g, 'Gordura', 'g'],
+                          ] as const
+                        ).map(([value, label, unit]) => (
+                          <View key={label} className="flex-row items-baseline gap-1">
+                            <Text className={`text-base font-semibold text-mint ${fontMono}`}>
+                              {value}
+                              {unit ? <Text className="text-xs text-mint/70">{unit}</Text> : null}
+                            </Text>
+                            <Text className={`text-xs text-muted ${fontSans}`}>{label}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    </Pressable>
+                    {isOpen && (
+                      <View className="flex-row flex-wrap gap-4" accessibilityLabel={`Receitas feitas · ${g.label}`}>
+                        {g.recipes.map((r) => (
+                          <RecipeCard
+                            key={r.id}
+                            r={r}
+                            basis={basis}
+                            now={now}
+                            match={pantryMatch(r, pantry)}
+                            onToggleFavorite={() => toggleFavorite(r)}
+                            onOpen={() => setOpenId(r.id)}
+                          />
+                        ))}
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
             </View>
           ) : visible.length > 0 ? (
             <View className="gap-8">
