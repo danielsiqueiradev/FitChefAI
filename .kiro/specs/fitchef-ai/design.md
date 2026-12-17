@@ -8,7 +8,8 @@ Decisões principais:
 - **Validação determinística depois do LLM.** O LLM não é confiável para garantir restrições, então a Edge Function valida cada Recipe contra a Pantry e as Restrictions e descarta as que violam regras. Isso transforma os requisitos 3 e 4 em lógica pura e testável.
 - **Lógica pura isolada.** Validação, ordenação, filtros e cálculo de consumo ficam em módulos TypeScript sem I/O, testados com property-based tests.
 - **Baixa de estoque em SQL.** A função `consume_recipe` roda numa única transação e usa `SELECT ... FOR UPDATE` para evitar corrida. Um modelo de referência em TypeScript (`computeConsumption`) define o comportamento esperado e é comparado ao SQL em teste de integração.
-- **Sem conversão de unidades.** O ingrediente da Recipe usa a unidade do Pantry_Item. A validação rejeita Recipes com unidade divergente.
+- **Small_Unit no prompt e conversão na volta.** O LLM recebe a despensa em `g` e `ml` (`toSmallUnits`), então responde com números inteiros como 150 g. `normalizeUnits` converte a resposta para a unidade do Pantry_Item (`g`↔`kg`, `ml`↔`l`) antes do filtro de estoque. A validação rejeita outras unidades divergentes. O banco e o `consume_recipe` não mudam.
+- **Porções conferidas no servidor.** O prompt traz as Portion_Rules, mas o LLM não é confiável para cumpri-las. Um filtro puro (`filterByPortion`) descarta Recipes com frações ou com Portion_Amount fora das faixas por categoria. Como no resto do filtro, o servidor descarta a Recipe e não corrige a quantidade.
 - **Arquivamento por coluna.** A migração adiciona `archived_at` em `pantry_items`. Active_Pantry_Items são os que têm `quantity > 0` e `archived_at IS NULL`.
 
 ## Architecture
@@ -88,7 +89,7 @@ Resposta:
 ```ts
 interface GenerateResponse {
   recipes: Recipe[];
-  reason?: 'empty_pantry';
+  reason?: 'empty_pantry' | 'no_expiring' | 'insufficient_portion_stock';
 }
 interface ErrorResponse { error: { code: 'unauthorized' | 'invalid_llm_output' | 'llm_unavailable'; message: string } }
 ```
@@ -108,6 +109,56 @@ Regras de `filterRecipes` para cada Recipe:
 2. Fora do Almost_Mode, nenhum ingrediente pode ter `in_stock: false`.
 3. Com Almost_Mode, a proporção de ingredientes não básicos com `in_stock: true` deve ser maior ou igual a 0,8, e `in_stock: false` exige `pantry_item_id: null`.
 4. Nenhum ingrediente, em estoque ou não, casa com uma Restriction. A comparação normaliza caixa e acentos e testa se o nome contém o termo da restrição.
+
+### Regras de porcionamento (`_shared/portion-rules.ts`)
+
+Módulo puro, usado pela Edge Function depois de `parseRecipes` e antes de `normalizeUnits`. Nesse ponto as quantidades ainda estão na Small_Unit que o LLM recebeu.
+
+```ts
+type PortionCategory = 'protein' | 'egg' | 'carb_dry' | 'carb_cooked' | 'liquid' | 'other';
+
+const PORTION_RANGES = {
+  protein:     { unit: 'g',  min: 120, max: 200 },
+  carb_dry:    { unit: 'g',  min: 30,  max: 50 },
+  carb_cooked: { unit: 'g',  min: 100, max: 150 },
+  liquid:      { unit: 'ml', min: 50,  max: null },   // aceita g também (iogurte)
+  egg:         { unit: 'un', min: 1,   max: null },   // inteiro, mínimo na receita inteira
+};
+
+portionCategory(name: string): PortionCategory;
+toSmallUnits<T extends { quantity: number; unit: Unit }>(items: T[]): T[];   // unit-normalize.ts
+portionViolations(recipe: Recipe, servings: number): string[];              // vazio = aceita
+filterByPortion(recipes: Recipe[], servings: number): { accepted: Recipe[]; rejectedByPortion: number };
+insufficientForPortion(pantry: PromptPantryItem[], servings: number): Set<string>; // ids
+portionRules(): string[];                                                    // linhas do prompt
+```
+
+Classificação por termos no nome normalizado (sem acentos, em minúsculas, por palavra inteira ou prefixo):
+- `egg`: ovo, ovos, clara, claras.
+- `carb_cooked`: nome com "cozido"/"cozida", batata, batata-doce, mandioca, inhame. Essa checagem vem antes de `carb_dry`.
+- `carb_dry`: arroz, macarrao, massa, espaguete, penne, aveia, quinoa, cuscuz.
+- `protein`: frango, peito, coxa, sobrecoxa, carne, patinho, alcatra, acem, musculo, file, porco, lombo, peixe, tilapia, salmao, atum, sardinha, camarao, peru.
+- `liquid`: leite, iogurte, kefir, bebida vegetal.
+- Os Basic_Staples (água, sal, pimenta, azeite/óleo) são sempre `other`.
+
+Regras de `portionViolations` para cada ingrediente não básico:
+1. Unidade `g`, `ml` ou `un` exige quantidade inteira (Req. 7.5). Ovo exige inteiro maior ou igual a 1 (Req. 7.7).
+2. Portion_Amount = `quantity / servings`. Em `protein`, `carb_dry`, `carb_cooked` e `liquid`, ele deve estar na faixa da categoria quando a unidade é a da faixa (`liquid` também aceita `g`). Em outras unidades a faixa não se aplica (Req. 7.15).
+3. Ingrediente ausente (Almost_Mode) passa pelas mesmas regras: a quantidade a comprar também deve ser uma porção real.
+
+O servidor não sabe se o arroz cadastrado é cru ou cozido. Ele usa a faixa seca, a menos que o nome diga "cozido". Por isso o prompt pede para o LLM tratar o item como cru quando o nome não indicar o estado.
+
+`insufficientForPortion` marca no prompt os itens cuja quantidade em Small_Unit é menor que `min × servings` da categoria. A linha do item ganha "| insuficiente para ingrediente principal" (Req. 7.11).
+
+Ordem no handler:
+
+```
+parseRecipes → filterByPortion(servings) → normalizeUnits → filterRecipes → withoutDietTerms → withinPrepTime → filterByMode
+```
+
+Se `accepted` termina vazio e `rejectedByPortion > 0`, a resposta é `{ recipes: [], reason: 'insufficient_portion_stock' }` (Req. 7.12). Fecha Macro usa 1 porção. Se o alvo de proteína for muito baixo, as faixas podem descartar todas as Recipes, e o motivo devolvido é esse mesmo.
+
+Default_Servings: `DEFAULT_AI_PREFERENCES.servings` passa de 2 para 1 (Req. 7.3). Quem já salvou preferências mantém o valor salvo.
 
 ### Consumption_Service
 
@@ -176,6 +227,7 @@ interface RecipeIngredient {
 | LLM retorna JSON fora do schema | 502 `invalid_llm_output`, sem Recipes |
 | LLM indisponível ou timeout | 503 `llm_unavailable`; o app oferece tentar de novo |
 | Todas as Recipes descartadas pelos filtros | 200 com `recipes: []`; o app sugere ativar o Almost_Mode ou cadastrar mais itens |
+| Todas descartadas, ao menos uma pelas Portion_Rules | 200 com `recipes: []` e `reason: 'insufficient_portion_stock'`; o app avisa que falta estoque para uma porção real e sugere comprar ou usar o Almost_Mode |
 | Estoque insuficiente na baixa | Transação desfeita, erro `insufficient_stock` com o nome do item |
 | Receita já cozinhada | Erro `already_cooked`, estoque inalterado |
 | Receita de outro usuário | RLS oculta a linha; a função retorna `recipe_not_found` |
@@ -190,6 +242,7 @@ Biblioteca: **Vitest** com **fast-check** para property-based tests, no mínimo 
 - **Casos de borda:** despensa vazia sem chamada ao LLM; JSON inválido do LLM; receita já cozinhada.
 - **Integração (Supabase local):** CRUD de despensa e perfil; atomicidade de `consume_recipe` com falha forçada no meio; comparação do SQL com `computeConsumption` em cenários gerados; isolamento entre dois usuários.
 - **Smoke:** RLS habilitada nas três tabelas, consultada em `pg_class`.
+- **Porcionamento:** os Properties 11 a 14 rodam com fast-check. Os testes de exemplo cobrem o Default_Servings (7.3), o texto das Portion_Rules no prompt (7.4), o `reason` `insufficient_portion_stock` no handler com dependências falsas (7.12) e a mensagem do app (7.13). O caso de borda dos ingredientes em `un`, `colher` ou `xícara` (7.15) tem testes de exemplo. Um teste ao vivo com o Gemini, que não é commitado, confere se as quantidades geradas são inteiras e ficam nas faixas.
 
 ## Correctness Properties
 
@@ -254,3 +307,27 @@ Biblioteca: **Vitest** com **fast-check** para property-based tests, no mínimo 
 *For any* despensa e Recipe em que algum ingrediente excede o estoque, `computeConsumption` retorna `insufficient_stock` e nenhum Pantry_Item é modificado.
 
 **Validates: Requirements 5.5**
+
+### Property 11: Ida e volta da Small_Unit
+
+*For any* Pantry_Item em `kg` ou `l` e quantidade inteira `q` em Small_Unit, com `q` menor ou igual ao estoque convertido, `toSmallUnits` devolve o item em `g` ou `ml` com quantidade `round(estoque × 1000)`. `normalizeUnits` devolve o ingrediente na unidade do Pantry_Item com quantidade `round2(q / 1000)`, e `filterRecipes` aceita esse ingrediente. Itens em outras unidades saem de `toSmallUnits` sem mudança.
+
+**Validates: Requirements 7.1, 7.2**
+
+### Property 12: Filtro de porções igual ao modelo de referência
+
+*For any* Recipe e número de porções entre 1 e 8, `filterByPortion` aceita a Recipe se e somente se, em cada ingrediente não básico: a quantidade é inteira quando a unidade é `g`, `ml` ou `un`; um ovo tem quantidade inteira maior ou igual a 1; e o Portion_Amount fica dentro da faixa de `PORTION_RANGES` da categoria quando a unidade é a da faixa. O resultado é comparado a um modelo de referência escrito à parte no teste.
+
+**Validates: Requirements 7.5, 7.6, 7.7, 7.8, 7.9, 7.10, 7.15**
+
+### Property 13: Marcação de estoque insuficiente
+
+*For any* despensa em Small_Unit e número de porções, `insufficientForPortion` contém o id de um item se e somente se a categoria dele tem faixa, a unidade é a da faixa e a quantidade é menor que `min × servings`.
+
+**Validates: Requirements 7.11**
+
+### Property 14: Classificação independente de caixa e acentos
+
+*For any* nome de ingrediente, `portionCategory` devolve a mesma categoria para o nome original, para ele em maiúsculas e para ele sem acentos.
+
+**Validates: Requirements 7.14**

@@ -1,5 +1,11 @@
 # Implementation Plan
 
+## Overview
+
+Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já está pronta. A tarefa 10 adiciona as regras de porcionamento do Requirement 7, e a 10.1 já foi feita.
+
+## Tasks
+
 - [x] 1. Configurar o projeto e as ferramentas
   - Criar o app Expo com TypeScript, Expo Router e NativeWind
   - Inicializar o Supabase local (`supabase init`) com as pastas `supabase/migrations` e `supabase/functions`
@@ -131,6 +137,55 @@
 - [x] 9. Checkpoint final
   - Garantir que todos os testes passam e que o fluxo completo funciona contra o Supabase local. Perguntar ao usuário se houver dúvidas.
 
+- [ ] 10. Implementar as regras de porcionamento
+  - [x] 10.1 Enviar a despensa ao LLM em Small_Unit
+    - `toSmallUnits` em `unit-normalize.ts` converte kg→g e l→ml com inteiros; o handler aplica antes de `buildPrompt`
+    - `normalizeUnits` converte a resposta de volta; a tela mostra abaixo de 1 kg/1 l em g/ml
+    - _Requirements: 7.1, 7.2_
+  - [ ]* 10.2 Escrever property test da ida e volta da Small_Unit
+    - **Property 11: Ida e volta da Small_Unit**
+    - **Validates: Requirements 7.1, 7.2**
+  - [ ] 10.3 Criar `portion-rules.ts` com `portionCategory` e `PORTION_RANGES`
+    - Termos por categoria conforme o design, com nome normalizado; `carb_cooked` antes de `carb_dry`; Basic_Staples como `other`
+    - _Requirements: 7.14_
+  - [ ]* 10.4 Escrever property test da classificação
+    - **Property 14: Classificação independente de caixa e acentos**
+    - **Validates: Requirements 7.14**
+  - [ ] 10.5 Implementar `portionViolations` e `filterByPortion`
+    - Inteiros em g, ml e un; ovo inteiro maior ou igual a 1; Portion_Amount dentro da faixa por categoria e unidade; sem faixa em un, colher e xícara
+    - Retornar a contagem de Recipes descartadas pelas regras
+    - _Requirements: 7.5, 7.6, 7.7, 7.8, 7.9, 7.10, 7.15_
+  - [ ]* 10.6 Escrever property test do filtro de porções
+    - **Property 12: Filtro de porções igual ao modelo de referência**
+    - **Validates: Requirements 7.5, 7.6, 7.7, 7.8, 7.9, 7.10, 7.15**
+  - [ ] 10.7 Implementar `insufficientForPortion` e `portionRules` no prompt
+    - Marcar no item da despensa "insuficiente para ingrediente principal"
+    - Adicionar as Portion_Rules com os exemplos certo e errado e a instrução de tratar como cru quando o nome não diz o estado
+    - _Requirements: 7.4, 7.11_
+  - [ ]* 10.8 Escrever property test da marcação de estoque insuficiente
+    - **Property 13: Marcação de estoque insuficiente**
+    - **Validates: Requirements 7.11**
+  - [ ] 10.9 Integrar no handler e mudar o Default_Servings
+    - Aplicar `filterByPortion` depois de `parseRecipes` e antes de `normalizeUnits`
+    - Retornar `reason: 'insufficient_portion_stock'` quando tudo for descartado e ao menos uma Recipe falhar nas Portion_Rules
+    - Mudar `DEFAULT_AI_PREFERENCES.servings` para 1
+    - _Requirements: 7.3, 7.12_
+  - [ ] 10.10 Exibir o aviso no app
+    - Tratar o novo `reason` em `generateRecipes` e na tela de receitas, com sugestão de comprar ou usar o Almost_Mode
+    - _Requirements: 7.13_
+  - [ ]* 10.11 Escrever testes de exemplo do porcionamento
+    - Default_Servings 1, texto das regras no prompt, `reason` no handler com dependências falsas, mensagem do app, ingredientes em un, colher e xícara
+    - _Requirements: 7.3, 7.4, 7.12, 7.13, 7.15_
+
+- [ ] 11. Checkpoint - porcionamento
+  - Rodar vitest e os dois `tsc`, testar ao vivo com o Gemini, publicar `fitchef-generate-recipes`, atualizar o README e fazer commit. Perguntar ao usuário se houver dúvidas.
+
+## Notes
+
+- Tarefas com `*` são opcionais (testes).
+- As faixas de porção valem por porção e são conferidas antes de `normalizeUnits`, quando as quantidades ainda estão em `g`, `ml` ou `un`.
+- A Entrega 3 (lista de compras e Substituição Inteligente) segue sem commit e fica fora deste plano.
+
 ## Task Dependency Graph
 
 ```json
@@ -144,7 +199,13 @@
   { "id": 5, "tasks": ["6.3", "7", "8.1"] },
   { "id": 6, "tasks": ["8.2", "8.3", "8.4"] },
   { "id": 7, "tasks": ["8.5"] },
-  { "id": 8, "tasks": ["8.6", "9"] }
+  { "id": 8, "tasks": ["8.6", "9"] },
+  { "id": 9, "tasks": ["10.1", "10.3"] },
+  { "id": 10, "tasks": ["10.2", "10.4", "10.5", "10.7"] },
+  { "id": 11, "tasks": ["10.6", "10.8", "10.9"] },
+  { "id": 12, "tasks": ["10.10"] },
+  { "id": 13, "tasks": ["10.11"] },
+  { "id": 14, "tasks": ["11"] }
 ]
 }
 ```

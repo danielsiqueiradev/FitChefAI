@@ -8,7 +8,8 @@ Premissas adotadas:
 - Itens "próximos do vencimento" são os que vencem em até 3 dias a partir da data atual.
 - Ingredientes básicos assumidos como sempre disponíveis: água, sal, pimenta e azeite/óleo.
 - Importação via QR Code de NFC-e está fora do escopo desta versão.
-- Cada ingrediente de uma receita usa a mesma unidade do item correspondente na despensa, sem conversão de unidades.
+- A despensa vai para o LLM em `g` e `ml` (1 kg vira 1000 g; 1,5 l vira 1500 ml). O Recipe_Generator converte a resposta de volta para a unidade do Pantry_Item antes de validar, salvar e dar baixa. O banco guarda sempre a unidade cadastrada pelo usuário.
+- As faixas de porção do Requirement 7 valem por porção, ou seja, a quantidade do ingrediente dividida pelo número de porções da Recipe.
 
 ## Glossary
 
@@ -28,6 +29,15 @@ Premissas adotadas:
 - **Almost_Mode**: Filtro que permite Recipes em que o usuário possui ao menos 80% dos ingredientes.
 - **Consumption_Service**: Função transacional no banco (`consume_recipe`) que executa a baixa de estoque.
 - **Database**: Banco PostgreSQL do Supabase com Row Level Security.
+- **Small_Unit**: Unidade enviada ao LLM: `g` no lugar de `kg` e `ml` no lugar de `l`. As demais Supported_Units não mudam.
+- **Portion_Rules**: Regras de porcionamento do Requirement 7, enviadas ao LLM no prompt e conferidas pelo Recipe_Generator depois da resposta.
+- **Portion_Category**: Categoria de um ingrediente para as Portion_Rules, deduzida do nome normalizado (sem acentos, em minúsculas). Os valores são `protein`, `egg`, `carb_dry`, `carb_cooked`, `liquid` e `other`.
+- **Protein_Ingredient**: Ingrediente com Portion_Category `protein`: proteína sólida, como frango, carne ou peixe.
+- **Egg_Ingredient**: Ingrediente com Portion_Category `egg`.
+- **Carb_Base_Ingredient**: Ingrediente com Portion_Category `carb_dry` (arroz, macarrão ou aveia crus) ou `carb_cooked` (nome com "cozido" ou "cozida", batata, batata-doce, mandioca).
+- **Liquid_Base_Ingredient**: Ingrediente com Portion_Category `liquid`, como leite ou iogurte. A água não entra porque é Basic_Staple.
+- **Portion_Amount**: Quantidade de um ingrediente dividida pelo número de porções (`servings`) da Recipe.
+- **Default_Servings**: Número de porções usado quando o usuário não configurou porções na tela "Configurar IA". O valor é 1.
 
 ## Requirements
 
@@ -111,3 +121,25 @@ Premissas adotadas:
 2. WHEN um usuário autenticado consulta ou altera dados, THE Database SHALL restringir o acesso a linhas cujo `user_id` é igual ao identificador desse usuário.
 3. IF uma requisição ao Recipe_Generator ou ao Consumption_Service não tem usuário autenticado, THEN THE Recipe_Generator SHALL responder com erro 401 e THE Consumption_Service SHALL rejeitar a operação.
 4. IF o usuário tenta consumir uma Recipe de outro usuário, THEN THE Consumption_Service SHALL rejeitar a operação sem alterar nenhum dado.
+
+### Requirement 7: Regras de Porcionamento
+
+**User Story:** Como usuário, quero que as receitas usem porções reais para uma pessoa comer, para não receber "0,1 kg de frango" nem receitas que gastam mais do que o necessário.
+
+#### Acceptance Criteria
+
+1. THE Recipe_Generator SHALL enviar ao LLM cada Pantry_Item em `kg` ou `l` convertido para a Small_Unit, com a quantidade arredondada para número inteiro.
+2. WHEN o Recipe_Generator recebe um ingrediente em Small_Unit que referencia um Pantry_Item em `kg` ou `l`, THE Recipe_Generator SHALL converter a quantidade para a unidade do Pantry_Item antes de validar o estoque e salvar a Recipe.
+3. WHERE o usuário não configurou porções, THE Recipe_Generator SHALL gerar Recipes com Default_Servings porções.
+4. THE Recipe_Generator SHALL incluir as Portion_Rules no prompt, com o exemplo errado ("Frango: 0.1 kg", "Ovo: 0.5 un") e o exemplo certo ("Frango: 150 g", "Ovo: 2 un").
+5. IF um ingrediente não básico da resposta do LLM em `g`, `ml` ou `un` tem quantidade que não é número inteiro, THEN THE Recipe_Generator SHALL descartar essa Recipe.
+6. IF o Portion_Amount de um Protein_Ingredient em `g` é menor que 120 ou maior que 200, THEN THE Recipe_Generator SHALL descartar essa Recipe.
+7. IF a quantidade de um Egg_Ingredient não é um número inteiro ou é menor que 1, THEN THE Recipe_Generator SHALL descartar essa Recipe.
+8. IF o Portion_Amount de um Carb_Base_Ingredient com Portion_Category `carb_dry` em `g` é menor que 30 ou maior que 50, THEN THE Recipe_Generator SHALL descartar essa Recipe.
+9. IF o Portion_Amount de um Carb_Base_Ingredient com Portion_Category `carb_cooked` em `g` é menor que 100 ou maior que 150, THEN THE Recipe_Generator SHALL descartar essa Recipe.
+10. IF o Portion_Amount de um Liquid_Base_Ingredient em `ml` ou `g` é menor que 50, THEN THE Recipe_Generator SHALL descartar essa Recipe.
+11. WHEN um Active_Pantry_Item com Portion_Category diferente de `other` tem quantidade menor que a porção mínima da categoria multiplicada pelo número de porções, THE Recipe_Generator SHALL marcar o item no prompt como insuficiente para ingrediente principal.
+12. IF nenhuma Recipe é aceita e ao menos uma foi descartada pelas Portion_Rules, THEN THE Recipe_Generator SHALL retornar uma resposta vazia com `reason` igual a `insufficient_portion_stock`.
+13. WHEN o FitChef_App recebe `reason` igual a `insufficient_portion_stock`, THE FitChef_App SHALL exibir um aviso de que a despensa não tem estoque suficiente para uma porção real.
+14. THE Recipe_Generator SHALL definir a Portion_Category pelo nome do ingrediente normalizado, sem diferenciar maiúsculas, minúsculas e acentos.
+15. WHERE um ingrediente com Portion_Category `protein`, `carb_dry`, `carb_cooked` ou `liquid` usa a unidade `un`, `colher` ou `xícara`, THE Recipe_Generator SHALL dispensar esse ingrediente das faixas dos critérios 6, 8, 9 e 10.
