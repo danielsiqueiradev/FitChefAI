@@ -1,6 +1,6 @@
 import { Link, useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   avatarInitial,
@@ -21,7 +21,7 @@ const INK = '#070B09';
 const MINT = '#34E5A0';
 const MUTED = '#8A9890';
 
-function Header({ initial }: { initial: string }) {
+function Header({ initial, avatarUrl }: { initial: string; avatarUrl?: string | null }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   return (
@@ -48,9 +48,13 @@ function Header({ initial }: { initial: string }) {
             accessibilityRole="button"
             accessibilityLabel="Abrir perfil"
             onPress={() => router.navigate('/profile')}
-            className="h-9 w-9 items-center justify-center rounded-xl bg-mint-soft"
+            className="h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-mint-soft"
           >
-            <Text className={`text-sm font-semibold text-mint ${fontSans}`}>{initial}</Text>
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} className="h-9 w-9" resizeMode="cover" accessibilityLabel="Foto de perfil" />
+            ) : (
+              <Text className={`text-sm font-semibold text-mint ${fontSans}`}>{initial}</Text>
+            )}
           </Pressable>
         </View>
       </View>
@@ -227,7 +231,7 @@ export function HomeView({ data, now, error }: { data: HomeData; now: Date; erro
   return (
     <View className="flex-1 bg-ink">
       <GridBackground maskAt="50% 0%" inner="15%" outer="65%" />
-      <Header initial={initial} />
+      <Header initial={initial} avatarUrl={data.avatarUrl} />
       <ScrollView className="flex-1" contentContainerClassName="mx-auto w-full max-w-5xl gap-6 px-5 pb-10 pt-8">
         {error && <Text className={`text-sm text-red-300 ${fontSans}`}>{error}</Text>}
 
