@@ -120,6 +120,14 @@ O modo fica gravado na receita (`generation_mode`) e vira etiqueta no card. A li
 - A chave fica numa tabela que só o servidor lê. A tela mostra apenas os 4 últimos caracteres.
 - A permissão é conferida no servidor, pela tabela `app_admins`.
 
+### Uso da IA (admin)
+
+- A tela de administração da IA mostra, para cada modelo, as requisições, o limite, o que resta e os tokens do dia, além do histórico dos últimos 7 dias.
+- O administrador define o limite diário de cada modelo.
+- Um alerta por e-mail (via Resend) é enviado para siqdaniel@gmail.com quando o restante chega a 10% do limite ou menos, ou quando o provedor responde 429.
+- Os números de cota são contados pelo próprio app, não vêm do Google. Podem diferir do painel do provedor.
+- O e-mail só é enviado se o segredo `RESEND_API_KEY` estiver configurado nas Edge Functions. Sem ele, o alerta fica desligado e o restante continua funcionando.
+
 ### Resiliência da IA
 - Quando o Gemini responde 429 ou 5xx, a função tenta de novo após 1 s e após 3 s. Se continuar falhando, usa o modelo reserva.
 

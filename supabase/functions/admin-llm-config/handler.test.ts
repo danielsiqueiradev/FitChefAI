@@ -20,6 +20,10 @@ function setup(opts: { user?: string | null; testOk?: boolean; row?: LlmSettings
       state.row = null;
     },
     env: { get: (k) => ({ LLM_API_KEY: 'secret-key-AAAA', LLM_API_URL: 'https://env.test', LLM_MODEL: 'env-model' } as Record<string, string>)[k] },
+    loadUsageEvents: async () => [],
+    loadRecentUsageEvents: async () => [],
+    saveModelLimits: async () => {},
+    saveAlertEmail: async () => {},
     testLlm: async (cfg) => {
       state.tested.push(cfg.apiKey);
       return opts.testOk === false

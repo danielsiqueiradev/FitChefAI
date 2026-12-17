@@ -26,6 +26,13 @@ export class LlmError extends Error {
   }
 }
 
+/** Uma tentativa HTTP ao LLM. `status` null = falha de rede/timeout; `usage` só em resposta 2xx legível. */
+export type AttemptEvent = {
+  model: string;
+  status: number | null;
+  usage: { prompt: number | null; completion: number | null; total: number | null } | null;
+};
+
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** Lê LLM_API_KEY, LLM_API_URL e LLM_MODEL de Deno.env. */
@@ -92,8 +99,9 @@ export function callLlm(
   config: LlmConfig,
   fetchImpl: FetchLike = fetch,
   timeoutMs = 60000,
+  onAttempt?: (e: AttemptEvent) => void,
 ): Promise<unknown> {
-  return callLlmJson(prompt, RECIPES_FORMAT, config, fetchImpl, timeoutMs);
+  return callLlmJson(prompt, RECIPES_FORMAT, config, fetchImpl, timeoutMs, onAttempt);
 }
 
 /** Igual a `callLlm`, mas com qualquer schema; devolve o valor bruto de `format.field`. */
@@ -103,6 +111,7 @@ export async function callLlmJson(
   config: LlmConfig,
   fetchImpl: FetchLike = fetch,
   timeoutMs = 60000,
+  onAttempt?: (e: AttemptEvent) => void,
 ): Promise<unknown> {
   const models = [config.model, ...(config.fallbackModels ?? [])];
   const delays = config.retryDelaysMs ?? [];
@@ -120,10 +129,25 @@ export async function callLlmJson(
           signal: AbortSignal.timeout(timeoutMs),
         });
       } catch (e) {
+        notify(onAttempt, { model, status: null, usage: null });
         lastError = `${model}: falha ao chamar o LLM: ${(e as Error).message}`;
         continue;
       }
-      if (res.ok) return readField(res, format.field);
+      if (res.ok) {
+        let body: unknown;
+        let bodyError: unknown = null;
+        try {
+          body = await res.json();
+        } catch (e) {
+          bodyError = e;
+        }
+        notify(onAttempt, { model, status: res.status, usage: bodyError ? null : extractUsage(body) });
+        if (bodyError) {
+          throw new LlmError('invalid_llm_output', `Resposta do LLM inválida: ${(bodyError as Error).message}`);
+        }
+        return readField(body, format.field);
+      }
+      notify(onAttempt, { model, status: res.status, usage: null });
       lastError = `${model}: LLM respondeu com status ${res.status}`;
       // Erro não temporário (ex.: 400, 401, 404): não adianta repetir no mesmo modelo.
       if (!RETRYABLE_STATUS.has(res.status)) break;
@@ -133,9 +157,37 @@ export async function callLlmJson(
   throw new LlmError('llm_unavailable', lastError);
 }
 
-async function readField(res: Response, field: string): Promise<unknown> {
+/** Chama o callback sem nunca deixar um erro dele alterar o resultado. */
+function notify(cb: ((e: AttemptEvent) => void) | undefined, event: AttemptEvent): void {
+  if (!cb) return;
   try {
-    const body = await res.json();
+    cb(event);
+  } catch {
+    // ignorado de propósito (Req. 10.3)
+  }
+}
+
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** Lê o uso de tokens (estilo OpenAI; tolera `usageMetadata` do Gemini). */
+function extractUsage(body: any): AttemptEvent['usage'] {
+  const u = body?.usage;
+  if (u && typeof u === 'object') {
+    return { prompt: num(u.prompt_tokens), completion: num(u.completion_tokens), total: num(u.total_tokens) };
+  }
+  const g = body?.usageMetadata;
+  if (g && typeof g === 'object') {
+    return {
+      prompt: num(g.promptTokenCount),
+      completion: num(g.candidatesTokenCount),
+      total: num(g.totalTokenCount),
+    };
+  }
+  return null;
+}
+
+function readField(body: any, field: string): unknown {
+  try {
     const content = body?.choices?.[0]?.message?.content;
     const parsed = typeof content === 'string' ? JSON.parse(content) : content;
     if (parsed === null || typeof parsed !== 'object' || !(field in parsed)) {

@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import {
+  getAiUsage,
   getLlmStatus,
   isCurrentUserAdmin,
   resetLlmSettings,
+  saveAlertEmail,
   saveLlmSettings,
+  saveModelLimits,
   testLlmSettings,
   type AdminResult,
   type LlmSettingsInput,
   type LlmStatus,
+  type ModelUsage,
+  type UsageDashboard,
 } from '../../src/services/admin';
 
 type Feedback = { kind: 'ok' | 'error'; text: string } | null;
@@ -196,6 +201,197 @@ export default function AdminAiScreen() {
           </Text>
         </Pressable>
       )}
+
+      <UsageSection />
     </ScrollView>
+  );
+}
+
+const KNOWN_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function barColor(m: ModelUsage): string {
+  if (m.remaining === 0) return 'bg-red-500';
+  if (m.remainingPct !== null && m.remainingPct <= 0.1) return 'bg-yellow-500';
+  return 'bg-emerald-500';
+}
+
+function ModelCard({ m, onSaved }: { m: ModelUsage; onSaved: () => void }) {
+  const [value, setValue] = useState(m.limit !== null ? String(m.limit) : '');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setValue(m.limit !== null ? String(m.limit) : '');
+  }, [m.limit]);
+
+  async function save() {
+    const n = Number(value.trim());
+    if (!/^\d+$/.test(value.trim()) || !Number.isInteger(n) || n < 1 || n > 1_000_000) {
+      setError('Informe um número inteiro entre 1 e 1.000.000.');
+      return;
+    }
+    setError(null);
+    setSaving(true);
+    const r = await saveModelLimits({ [m.model]: n });
+    setSaving(false);
+    if (!r.ok) {
+      setError(r.message);
+      return;
+    }
+    onSaved();
+  }
+
+  const hasLimit = m.limit !== null && m.limit > 0;
+  const fill = hasLimit ? Math.min(100, Math.round((m.requests / (m.limit as number)) * 100)) : 0;
+  const pct = m.remainingPct !== null ? Math.round(m.remainingPct * 100) : null;
+
+  return (
+    <View className="gap-2 rounded-lg bg-gray-50 p-3">
+      <Text className="font-semibold">{m.model}</Text>
+      <View className="h-2 overflow-hidden rounded-full bg-gray-200">
+        <View className={`h-2 ${barColor(m)}`} style={{ width: `${fill}%` }} />
+      </View>
+      <Text className="text-sm">
+        {hasLimit
+          ? `${m.requests} de ${m.limit} requisições hoje${pct !== null ? ` (${pct}% restante)` : ''}`
+          : `${m.requests} requisições hoje · limite não configurado`}
+      </Text>
+      <Text className="text-xs text-gray-600">
+        Tokens: {m.promptTokens} de entrada · {m.completionTokens} de saída
+      </Text>
+      <View className="flex-row items-center gap-2">
+        <TextInput
+          className="flex-1 rounded-lg border border-gray-300 px-3 py-2"
+          placeholder="Limite diário"
+          keyboardType="number-pad"
+          value={value}
+          onChangeText={setValue}
+        />
+        <Pressable className="rounded-lg bg-green-600 px-4 py-2" disabled={saving} onPress={save}>
+          <Text className="font-semibold text-white">{saving ? 'Salvando...' : 'Salvar'}</Text>
+        </Pressable>
+      </View>
+      {error && <Text className="text-sm text-red-700">{error}</Text>}
+    </View>
+  );
+}
+
+function UsageSection() {
+  const [usage, setUsage] = useState<UsageDashboard | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [emailOk, setEmailOk] = useState(false);
+  const [savingEmail, setSavingEmail] = useState(false);
+
+  async function refresh() {
+    const r = await getAiUsage();
+    if (!r.ok) {
+      setError(r.message);
+      return;
+    }
+    setError(null);
+    setUsage(r.value);
+    setEmail(r.value.alert_email ?? '');
+  }
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  async function saveEmail() {
+    const v = email.trim();
+    if (!EMAIL_RE.test(v)) {
+      setEmailError('Informe um email válido.');
+      setEmailOk(false);
+      return;
+    }
+    setEmailError(null);
+    setSavingEmail(true);
+    const r = await saveAlertEmail(v);
+    setSavingEmail(false);
+    if (!r.ok) {
+      setEmailError(r.message);
+      setEmailOk(false);
+      return;
+    }
+    setEmailOk(true);
+    refresh();
+  }
+
+  const today = usage?.today ?? [];
+  const missing = KNOWN_MODELS.filter((k) => !today.some((m) => m.model === k)).map<ModelUsage>((model) => ({
+    model,
+    requests: 0,
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+    limit: null,
+    remaining: null,
+    remainingPct: null,
+  }));
+  const models = [...today, ...missing];
+
+  return (
+    <View className="mt-4 gap-3 border-t border-gray-200 pt-4">
+      <Text className="text-xl font-bold">Uso da IA</Text>
+      <Text className="text-xs text-gray-500">
+        Os números são contados pelo app e podem diferir do Google AI Studio quando a mesma chave é usada fora do app.
+      </Text>
+
+      {error && (
+        <View className="rounded-lg border border-red-300 bg-red-50 p-3">
+          <Text className="text-red-700">{error}</Text>
+        </View>
+      )}
+      {!usage && !error && <ActivityIndicator />}
+
+      {usage && (
+        <>
+          {models.map((m) => (
+            <ModelCard key={m.model} m={m} onSaved={refresh} />
+          ))}
+
+          <Text className="text-sm text-gray-700">
+            Próximo reset:{' '}
+            {new Date(usage.resets_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} (Brasília)
+          </Text>
+
+          <View className="gap-1 rounded-lg bg-gray-50 p-3">
+            <Text className="font-semibold">Últimos 7 dias</Text>
+            {usage.last7.length === 0 && <Text className="text-sm text-gray-600">Sem uso registrado.</Text>}
+            {usage.last7.map((d) => (
+              <Text key={d.day} className="text-sm">
+                {d.day} · {d.requests} requisições · {d.totalTokens} tokens
+              </Text>
+            ))}
+          </View>
+
+          <View className="gap-1">
+            <Text className="font-semibold">Email de alerta</Text>
+            {!usage.email_configured && (
+              <Text className="text-sm text-yellow-700">Alerta por email não configurado</Text>
+            )}
+            <View className="flex-row items-center gap-2">
+              <TextInput
+                className="flex-1 rounded-lg border border-gray-300 px-3 py-2"
+                placeholder="voce@exemplo.com"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                value={email}
+                onChangeText={setEmail}
+              />
+              <Pressable className="rounded-lg bg-green-600 px-4 py-2" disabled={savingEmail} onPress={saveEmail}>
+                <Text className="font-semibold text-white">{savingEmail ? 'Salvando...' : 'Salvar'}</Text>
+              </Pressable>
+            </View>
+            {emailError && <Text className="text-sm text-red-700">{emailError}</Text>}
+            {emailOk && !emailError && <Text className="text-sm text-green-700">Email salvo.</Text>}
+          </View>
+        </>
+      )}
+    </View>
   );
 }

@@ -3,12 +3,15 @@ import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 import { AI_COOLDOWN_S, AI_DAILY_LIMIT } from '../_shared/ai-quota.ts';
 import { callLlm } from '../_shared/llm-client.ts';
 import { applyModelTier, resolveLlmConfig, tierTimeoutMs, type LlmSettingsRow } from '../_shared/llm-settings.ts';
+import { createUsageRecorder, waitUntil } from '../_shared/usage-recorder.ts';
 import { createHandler, type HandlerDeps, type PantryRow, type ProfileData } from './handler.ts';
 
 // Só o service_role lê llm_settings (a chave editada pelo administrador).
 const service = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
+
+const recorder = createUsageRecorder(service, (n) => Deno.env.get(n));
 
 /** Configuração do banco, se houver; senão os segredos da função. */
 async function currentLlmConfig() {
@@ -75,7 +78,13 @@ const deps: HandlerDeps = {
   },
 
   callLlm: async (prompt, tier) =>
-    callLlm(prompt, applyModelTier(await currentLlmConfig(), tier, Deno.env), fetch, tierTimeoutMs(tier)),
+    callLlm(
+      prompt,
+      applyModelTier(await currentLlmConfig(), tier, Deno.env),
+      fetch,
+      tierTimeoutMs(tier),
+      (e) => waitUntil(recorder.recordUsage({ model: e.model, source: 'generate', status: e.status, usage: e.usage })),
+    ),
 
   async saveRecipes(req, userId, mealType, recipes, servings, mode) {
     const rows = recipes.map((r) => ({

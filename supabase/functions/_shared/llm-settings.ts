@@ -8,6 +8,8 @@ export interface LlmSettingsRow {
   model: string | null;
   fallback_models: string[] | null;
   updated_at?: string | null;
+  model_daily_limits?: Record<string, number> | null;
+  alert_email?: string | null;
 }
 
 type Env = { get(key: string): string | undefined };

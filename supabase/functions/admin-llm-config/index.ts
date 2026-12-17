@@ -3,6 +3,7 @@
 // que só existe no servidor (SUPABASE_SERVICE_ROLE_KEY é injetada pelo Supabase).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { testLlmConnection, type LlmSettingsRow } from '../_shared/llm-settings.ts';
+import type { UsageEvent } from '../_shared/llm-usage.ts';
 import { createAdminHandler } from './handler.ts';
 
 const service = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -27,7 +28,7 @@ Deno.serve(
     async loadSettings() {
       const { data, error } = await service
         .from('llm_settings')
-        .select('api_key, api_url, model, fallback_models, updated_at')
+        .select('api_key, api_url, model, fallback_models, updated_at, model_daily_limits, alert_email')
         .eq('id', 1)
         .maybeSingle();
       if (error) throw new Error(error.message);
@@ -49,6 +50,38 @@ Deno.serve(
 
     async clearSettings() {
       const { error } = await service.from('llm_settings').delete().eq('id', 1);
+      if (error) throw new Error(error.message);
+    },
+
+    async loadUsageEvents(day) {
+      const { data, error } = await service
+        .from('llm_usage_events')
+        .select('provider_day, model, source, http_status, prompt_tokens, completion_tokens, total_tokens')
+        .eq('provider_day', day);
+      if (error) throw new Error(error.message);
+      return (data ?? []) as UsageEvent[];
+    },
+
+    async loadRecentUsageEvents(sinceDay) {
+      const { data, error } = await service
+        .from('llm_usage_events')
+        .select('provider_day, model, source, http_status, prompt_tokens, completion_tokens, total_tokens')
+        .gte('provider_day', sinceDay);
+      if (error) throw new Error(error.message);
+      return (data ?? []) as UsageEvent[];
+    },
+
+    async saveModelLimits(limits) {
+      const { error } = await service
+        .from('llm_settings')
+        .upsert({ id: 1, model_daily_limits: limits, updated_at: new Date().toISOString() });
+      if (error) throw new Error(error.message);
+    },
+
+    async saveAlertEmail(email) {
+      const { error } = await service
+        .from('llm_settings')
+        .upsert({ id: 1, alert_email: email, updated_at: new Date().toISOString() });
       if (error) throw new Error(error.message);
     },
 

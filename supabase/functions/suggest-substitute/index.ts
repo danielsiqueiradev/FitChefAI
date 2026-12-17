@@ -5,12 +5,15 @@ import { callLlmJson } from '../_shared/llm-client.ts';
 import { applyModelTier, resolveLlmConfig, tierTimeoutMs, type LlmSettingsRow } from '../_shared/llm-settings.ts';
 import { SUBSTITUTES_RESPONSE_JSON_SCHEMA, type SubstitutionPantryItem } from '../_shared/substitution.ts';
 import type { RecipeIngredient, Unit } from '../_shared/recipe-schema.ts';
+import { createUsageRecorder, waitUntil } from '../_shared/usage-recorder.ts';
 import { createSubstituteHandler, type SubstituteDeps } from './handler.ts';
 
 // Só o service_role lê llm_settings (a chave editada pelo administrador).
 const service = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
+
+const recorder = createUsageRecorder(service, (n) => Deno.env.get(n));
 
 async function currentLlmConfig() {
   const { data, error } = await service
@@ -126,6 +129,7 @@ const deps: SubstituteDeps = {
       applyModelTier(await currentLlmConfig(), tier, Deno.env),
       fetch,
       tierTimeoutMs(tier),
+      (e) => waitUntil(recorder.recordUsage({ model: e.model, source: 'substitute', status: e.status, usage: e.usage })),
     ),
 };
 

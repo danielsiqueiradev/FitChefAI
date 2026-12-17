@@ -16,6 +16,25 @@ export interface LlmSettingsInput {
   fallback_models?: string[];
 }
 
+export interface ModelUsage {
+  model: string;
+  requests: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  limit: number | null;
+  remaining: number | null;
+  remainingPct: number | null;
+}
+
+export interface UsageDashboard {
+  today: ModelUsage[];
+  last7: { day: string; requests: number; totalTokens: number }[];
+  resets_at: string;
+  email_configured: boolean;
+  alert_email: string;
+}
+
 export type AdminResult<T> = { ok: true; value: T } | { ok: false; code: string; message: string };
 
 /**
@@ -61,3 +80,12 @@ export const saveLlmSettings = (input: LlmSettingsInput) =>
 
 /** Apaga a configuração do banco e volta a usar os segredos da Edge Function. */
 export const resetLlmSettings = () => call({ action: 'reset' }, (d) => d.status as LlmStatus);
+
+/** Uso da IA do dia, dos últimos 7 dias e configuração de limites/alerta. */
+export const getAiUsage = () => call({ action: 'usage' }, (d) => d.usage as UsageDashboard);
+
+/** Salva limites diários por modelo (mescla com os existentes). */
+export const saveModelLimits = (limits: Record<string, number>) =>
+  call({ action: 'save_limits', limits }, () => undefined);
+
+export const saveAlertEmail = (email: string) => call({ action: 'save_alert_email', email }, () => undefined);
