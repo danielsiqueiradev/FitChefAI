@@ -4,6 +4,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, Text, TextInput, View,
 import { relativeDay, startOfLocalDayIso } from '../../src/domain/home';
 import {
   FILTERS,
+  groupByMeal,
   ingredientAmount,
   pantryMatch,
   perPortion,
@@ -1318,6 +1319,7 @@ export function RecipesView({
   );
 
   const visible = useMemo(() => visibleRecipes(recipes ?? [], filter, query), [recipes, filter, query]);
+  const groups = useMemo(() => groupByMeal(visible), [visible]);
   const open = recipes?.find((r) => r.id === openId) ?? null;
 
   function patch(id: string, changes: Partial<SavedRecipe>) {
@@ -1434,17 +1436,30 @@ export function RecipesView({
               <ActivityIndicator color={MINT} />
             </View>
           ) : visible.length > 0 ? (
-            <View className="flex-row flex-wrap gap-4" accessibilityLabel="Receitas">
-              {visible.map((r) => (
-                <RecipeCard
-                  key={r.id}
-                  r={r}
-                  basis={basis}
-                  now={now}
-                  match={pantryMatch(r, pantry)}
-                  onToggleFavorite={() => toggleFavorite(r)}
-                  onOpen={() => setOpenId(r.id)}
-                />
+            <View className="gap-8">
+              {groups.map((g) => (
+                <View key={g.key ?? '_outras'} className="gap-4">
+                  <View className="flex-row items-center gap-3">
+                    <Text accessibilityRole="header" className={`text-sm font-semibold uppercase tracking-wider text-fg/80 ${fontSans}`}>
+                      {g.label}
+                    </Text>
+                    <View className="h-px flex-1 bg-line" />
+                    <Text className={`text-xs text-muted ${fontMono}`}>{g.recipes.length}</Text>
+                  </View>
+                  <View className="flex-row flex-wrap gap-4" accessibilityLabel={`Receitas · ${g.label}`}>
+                    {g.recipes.map((r) => (
+                      <RecipeCard
+                        key={r.id}
+                        r={r}
+                        basis={basis}
+                        now={now}
+                        match={pantryMatch(r, pantry)}
+                        onToggleFavorite={() => toggleFavorite(r)}
+                        onOpen={() => setOpenId(r.id)}
+                      />
+                    ))}
+                  </View>
+                </View>
               ))}
             </View>
           ) : (

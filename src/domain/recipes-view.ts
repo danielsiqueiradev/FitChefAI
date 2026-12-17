@@ -124,6 +124,43 @@ export function visibleRecipes(list: SavedRecipe[], filter: RecipeFilter, query:
   return out;
 }
 
+/** Ordem das refeições no dia, usada para ordenar os grupos. Sobremesa por último. */
+const MEAL_ORDER = ['café da manhã', 'almoço', 'lanche', 'jantar', 'pré-treino', 'pós-treino', 'sobremesa'];
+
+export interface RecipeGroup {
+  /** Chave da refeição (meal_type), ou null para receitas sem refeição. */
+  key: string | null;
+  /** Rótulo para exibição ("Almoço", "Jantar"…) ou "Outras" quando não há refeição. */
+  label: string;
+  recipes: SavedRecipe[];
+}
+
+/**
+ * Agrupa as receitas por refeição (meal_type), preservando dentro de cada grupo a ordem
+ * recebida. Os grupos saem na ordem do dia (MEAL_ORDER); refeições fora da lista vêm
+ * em seguida, em ordem alfabética, e as sem refeição ("Outras") por último.
+ */
+export function groupByMeal(list: SavedRecipe[]): RecipeGroup[] {
+  const groups = new Map<string, SavedRecipe[]>();
+  for (const r of list) {
+    const key = r.meal_type ?? '';
+    const bucket = groups.get(key);
+    if (bucket) bucket.push(r);
+    else groups.set(key, [r]);
+  }
+  const rank = (k: string) => {
+    const i = MEAL_ORDER.indexOf(k);
+    return i === -1 ? (k === '' ? Number.MAX_SAFE_INTEGER : MEAL_ORDER.length) : i;
+  };
+  return [...groups.entries()]
+    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+    .map(([key, recipes]) => ({
+      key: key === '' ? null : key,
+      label: key === '' ? 'Outras' : mealLabel(key) ?? key,
+      recipes,
+    }));
+}
+
 /**
  * Quantos ingredientes (sem contar os básicos) estão hoje na despensa.
  * Um ingrediente conta se o item da despensa dele ainda está ativo.
