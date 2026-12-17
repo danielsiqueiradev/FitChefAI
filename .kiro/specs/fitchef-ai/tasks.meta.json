@@ -341,6 +341,689 @@
         "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
         "timestamp": 1797453862168
       }
+    ],
+    "10.3 Criar `portion-rules.ts` com `portionCategory` e `PORTION_RANGES`": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510093486
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510119082
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510170331
+      }
+    ],
+    "10.5 Implementar `portionViolations` e `filterByPortion`": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510093604
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510188774
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510271562
+      }
+    ],
+    "10.7 Implementar `insufficientForPortion` e `portionRules` no prompt": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510093709
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510202232
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510272572
+      }
+    ],
+    "10.9 Integrar no handler e mudar o Default_Servings": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510093793
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510287936
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510331026
+      }
+    ],
+    "10.10 Exibir o aviso no app": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510093878
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510341240
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510378398
+      }
+    ],
+    "11. Checkpoint - porcionamento": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510093956
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510397671
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510453809
+      }
+    ],
+    "12.1 Criar `_shared/ai-quota.ts`": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510094073
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510473484
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510521452
+      }
+    ],
+    "12.6 Escrever a migração `20250101000009_create_ai_usage.sql`": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510094158
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510487596
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510522582
+      }
+    ],
+    "12.7 Adicionar `max_tokens` ao cliente do LLM": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510094242
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510535703
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510575866
+      }
+    ],
+    "12.8 Integrar o AI_Quota_Guard no Recipe_Generator": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510094320
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510598981
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510673922
+      }
+    ],
+    "12.9 Integrar o AI_Quota_Guard no Substitution_Service": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510094406
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510608800
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510674651
+      }
+    ],
+    "12.11 Mostrar a cota no app": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510094506
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510692884
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510772815
+      }
+    ],
+    "13. Checkpoint - limite de IA": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510094593
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510787777
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511052470
+      }
+    ],
+    "14.1 Criar `src/domain/notices.ts`": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510094670
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511072836
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511141855
+      }
+    ],
+    "14.5 Padronizar os códigos nos serviços": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510094754
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511172142
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511216181
+      }
+    ],
+    "14.6 Criar `NoticeDialog` e `useNotice`": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510094839
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511158007
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511217091
+      }
+    ],
+    "14.7 Usar o pop-up na tela de receitas": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510094927
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511242979
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511373062
+      }
+    ],
+    "14.8 Usar o pop-up na lista de compras": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510095008
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511387459
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511546828
+      }
+    ],
+    "14.10 Pré-visualizar e conferir": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510095090
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511553287
+      }
+    ],
+    "15. Checkpoint - avisos": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510095226
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511567331
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511653891
+      }
+    ],
+    "16.1 Criar `_shared/llm-usage.ts`": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510095308
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511670701
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511731154
+      }
+    ],
+    "16.7 Escrever a migração `20250101000010_create_llm_usage.sql`": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510095410
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511677089
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511732577
+      }
+    ],
+    "16.8 Adicionar `onAttempt` ao LLM_Client": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510095491
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511688810
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511733392
+      }
+    ],
+    "16.10 Implementar `recordUsage` e o envio pelo Resend": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510095573
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511757564
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511803768
+      }
+    ],
+    "16.11 Adicionar as ações `usage`, `save_limits` e `save_alert_email` em `admin-llm-config`": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510095657
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511820778
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511864309
+      }
+    ],
+    "16.12 Criar a seção \"Uso da IA\" na tela `admin-ai.tsx`": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510095741
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511882941
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511939807
+      }
+    ],
+    "17. Checkpoint - uso do Gemini": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510095826
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511969214
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797512644158
+      }
+    ],
+    "18.1 Criar `_shared/synonyms.ts`": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510095902
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797512662732
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797512709888
+      }
+    ],
+    "18.2 Usar sinônimos no filtro de restrições e nas restrições prontas": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510095988
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797512723308
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797512767583
+      }
+    ],
+    "18.4 Usar sinônimos na Portion_Category": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510096119
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797512731635
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797512766196
+      }
+    ],
+    "18.6 Implementar `resolveSynonymMissing` no Almost_Mode e a frase do prompt": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510096204
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797512783498
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797512821133
+      }
+    ],
+    "18.8 Usar sinônimos nos candidatos à troca": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510096302
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797512739761
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797512768372
+      }
+    ],
+    "19. Checkpoint - nomes regionais": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510096387
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797512838206
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797512991698
+      }
+    ],
+    "20.1 Criar `_shared/nfce.ts`": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510096471
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797513014448
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797513068710
+      }
+    ],
+    "20.5 Escrever a migração `20250101000011_create_nfce_imports.sql`": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510096558
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797513018077
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797513069629
+      }
+    ],
+    "20.6 Implementar a Edge Function `import-nfce`": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510096637
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797513091777
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797513141571
+      }
+    ],
+    "20.8 Criar o serviço e a tela de importação no app": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510096722
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797513167868
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797513316135
+      }
+    ],
+    "21. Checkpoint - importação de NFC-e": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510096805
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797513334667
+      },
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797514944589
+      }
+    ],
+    "10. Implementar as regras de porcionamento": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510378454
+      }
+    ],
+    "12. Implementar o limite de uso da IA": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797510772897
+      }
+    ],
+    "14. Implementar os avisos em pop-up": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511553401
+      }
+    ],
+    "16. Implementar o demonstrativo de uso do Gemini e o alerta por email": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797511939915
+      }
+    ],
+    "18. Implementar os nomes regionais de alimentos": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797512821241
+      }
+    ],
+    "20. Implementar a importação por QR Code de NFC-e do RJ": [
+      {
+        "executionId": "95f8714b-1803-4641-b126-0fe63a635b40",
+        "chatSessionId": "sess_ca4bb291-479f-4e8c-8a41-d49fdf0f4d08",
+        "timestamp": 1797513316287
+      }
     ]
   }
 }
