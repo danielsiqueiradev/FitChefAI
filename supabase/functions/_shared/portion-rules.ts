@@ -1,6 +1,7 @@
 // Lógica pura (sem I/O) compatível com Deno e Vitest.
 import { isBasicStaple, normalizeText } from './recipe-filter.ts';
 import type { Recipe } from './recipe-schema.ts';
+import { synonymCategory } from './synonyms.ts';
 
 export type PortionCategory =
   | 'protein'
@@ -69,6 +70,8 @@ function matchesAny(words: string[], terms: string[]): boolean {
 
 /** Classifica um ingrediente pelo nome normalizado. A ordem das checagens importa. */
 export function portionCategory(name: string): PortionCategory {
+  const grouped = synonymCategory(name);
+  if (grouped) return grouped;
   if (isBasicStaple(name)) return 'seasoning';
   const words = normalizeText(name).split(/[^a-z0-9]+/).filter(Boolean);
   if (matchesAny(words, SEASONING_TERMS)) return 'seasoning';

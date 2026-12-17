@@ -9,6 +9,7 @@ import {
   type SubstitutionPantryItem,
   type SubstitutionRecipe,
 } from '../_shared/substitution.ts';
+import { sameFood } from '../_shared/synonyms.ts';
 import { toSmallUnits } from '../_shared/unit-normalize.ts';
 
 export interface SubstituteResponse {
@@ -107,7 +108,7 @@ export function createSubstituteHandler(deps: SubstituteDeps): (req: Request) =>
     const tier: ModelTier = prefs && prefs.ok ? prefs.value.model_tier : 'balanced';
 
     const candidates = substitutionCandidates(recipe, parsed.index, pantry).filter(
-      (p) => !blocked.some((term) => matchesDietTerm(p.name, term)),
+      (p) => !blocked.some((term) => matchesDietTerm(p.name, term) || sameFood(p.name, term)),
     );
     // Sem item que possa entrar no lugar: avisa sem gastar uma chamada à IA.
     if (candidates.length === 0) return json(200, { substitutes: [], reason: 'no_candidates' } satisfies SubstituteResponse);

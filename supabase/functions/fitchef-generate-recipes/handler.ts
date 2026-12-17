@@ -1,6 +1,6 @@
 // Handler da Edge Function com dependências injetáveis (sem imports de Deno/supabase-js).
 // Requirements: 2.4, 3.1, 3.9, 3.10, 6.3
-import { filterRecipes } from '../_shared/recipe-filter.ts';
+import { filterRecipes, resolveSynonymMissing } from '../_shared/recipe-filter.ts';
 import { normalizeUnits, toSmallUnits } from '../_shared/unit-normalize.ts';
 import { sanitizeLlmRecipes } from '../_shared/llm-sanitize.ts';
 import { parseCraving, type Craving } from '../_shared/cravings.ts';
@@ -327,9 +327,13 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
 
     // Porcionamento antes de normalizeUnits: as quantidades ainda estão na Small_Unit que o LLM recebeu.
     const portion = filterByPortion(parsed.value, effective.servings);
+    // Sinônimos (ex.: aipim x mandioca): ingrediente ausente com equivalente na despensa vira in_stock.
+    // A despensa vai em Small_Unit, a mesma unidade das quantidades do LLM neste ponto.
+    const smallPantry = toSmallUnits(pantry.map((p) => ({ ...p })));
+    const synonymResolved = portion.accepted.map((r) => resolveSynonymMissing(r, smallPantry));
     const accepted = filterByMode(
       withinPrepTime(
-        withoutDietTerms(filterRecipes(normalizeUnits(portion.accepted, pantry), { pantry, restrictions, almostMode }), effective.diet_tags),
+        withoutDietTerms(filterRecipes(normalizeUnits(synonymResolved, pantry), { pantry, restrictions, almostMode }), effective.diet_tags),
         effective.max_prep_minutes,
       ),
       mode,

@@ -138,6 +138,11 @@ O modo fica gravado na receita (`generation_mode`) e vira etiqueta no card. A li
 - O servidor descarta receitas com porções irreais, mesmo que a IA as devolva.
 - O padrão agora é 1 porção.
 
+### Nomes regionais
+- O app entende nomes regionais de alimentos: mandioca, aipim e macaxeira; abóbora e jerimum; tangerina, mexerica e bergamota; amendoim e mendoim, entre outros.
+- Restrições, categorias de porção e substituições funcionam com o nome que você usa. Se você restringe "mandioca", receitas com "aipim" também são descartadas.
+- No Modo Quase, um ingrediente que falta mas é sinônimo regional de um item da despensa conta como em estoque.
+
 ## Stack
 
 | Camada | Tecnologia |

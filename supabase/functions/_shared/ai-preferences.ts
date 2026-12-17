@@ -1,4 +1,5 @@
-// Preferências de IA por usuário. Lógica pura, sem imports: usada pelo app e pela Edge Function.
+// Preferências de IA por usuário. Lógica pura: usada pelo app e pela Edge Function.
+import { expandTerms } from './synonyms.ts';
 
 export type ModelTier = 'fast' | 'balanced' | 'advanced';
 export type Creativity = 'classic' | 'balanced' | 'bold';
@@ -158,7 +159,7 @@ export function validateAiPreferences(input: unknown): { ok: true; value: AiPref
 
 /** Palavras bloqueadas pelas restrições prontas marcadas. */
 export function dietBlockedTerms(tags: DietTag[]): string[] {
-  return [...new Set(DIET_TAGS.filter((t) => tags.includes(t.id)).flatMap((t) => t.terms))];
+  return expandTerms([...new Set(DIET_TAGS.filter((t) => tags.includes(t.id)).flatMap((t) => t.terms))]);
 }
 
 const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();

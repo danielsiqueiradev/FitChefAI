@@ -82,6 +82,7 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
     'Use apenas ingredientes da despensa informada, mais os itens básicos: água, sal, pimenta e azeite/óleo.',
     'Em cada ingrediente da despensa, use o "pantry_item_id" exato da lista e quantidade menor ou igual à disponível.',
     'UNIDADES: em ingredientes da despensa, "unit" deve ser exatamente a "unidade obrigatória" do item. Quantidades em g e ml são números inteiros (ex.: 150 g de frango, 200 ml de leite), nunca frações como 0.1. Nunca troque g por xícara, colher ou un.',
+    'NOMES: em ingredientes da despensa, use o nome exatamente como aparece na lista da despensa, sem trocar por sinônimos regionais.',
     `Gere ${recipesPerMode(ctx.mode ?? { id: 'normal' }, RECIPES_PER_REQUEST)} receitas bem diferentes entre si (técnica, sabor e combinação de ingredientes), adequadas ao tipo de refeição pedido.`,
     'Não repita nem faça variações próximas das receitas listadas em "Receitas sugeridas recentemente".',
     'Preencha "macros" (kcal, protein_g, carbs_g, fat_g) de cada receita.',

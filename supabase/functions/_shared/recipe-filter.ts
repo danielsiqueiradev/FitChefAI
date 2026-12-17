@@ -1,5 +1,6 @@
 // Lógica pura (sem I/O) compatível com Deno e Vitest.
 import type { Recipe, RecipeIngredient, Unit } from './recipe-schema.ts';
+import { sameFood } from './synonyms.ts';
 
 /** Campos de Pantry_Item usados pelo filtro. */
 export interface FilterPantryItem {
@@ -36,7 +37,7 @@ function matchesRestriction(name: string, restrictions: string[]): boolean {
   const n = normalizeText(name);
   return restrictions.some((r) => {
     const term = normalizeText(r);
-    return term.length > 0 && n.includes(term);
+    return term.length > 0 && (n.includes(term) || sameFood(name, r));
   });
 }
 
@@ -83,6 +84,23 @@ function acceptRecipe(recipe: Recipe, ctx: FilterContext): boolean {
     if (nonStapleInStock / nonStaple < ALMOST_MODE_THRESHOLD) return false;
   }
   return true;
+}
+
+/**
+ * Reescreve ingredientes ausentes (não básicos) que têm sinônimo na despensa ativa, na mesma unidade
+ * e com quantidade suficiente, para in_stock true apontando ao item. Pura: não altera a entrada.
+ */
+export function resolveSynonymMissing(recipe: Recipe, pantry: FilterPantryItem[]): Recipe {
+  const active = pantry.filter(isActive);
+  const ingredients = recipe.ingredients.map((ing) => {
+    if (ing.in_stock !== false || isBasicStaple(ing.name)) return ing;
+    const item = active.find(
+      (p) => p.unit === ing.unit && ing.quantity <= p.quantity && sameFood(ing.name, p.name),
+    );
+    if (!item) return ing;
+    return { ...ing, in_stock: true, pantry_item_id: item.id, unit: item.unit, name: item.name };
+  });
+  return { ...recipe, ingredients };
 }
 
 /** Descarta Recipes que violam estoque, unidade, quantidade, restrições ou o limiar do Almost_Mode. */
