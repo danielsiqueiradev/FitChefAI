@@ -3,13 +3,16 @@
 
 import type { Unit } from './recipe-schema.ts';
 
-// Hosts da Sefaz do RJ aceitos. O cupom pode trazer qualquer um destes.
+// Hosts da Sefaz do RJ que podem aparecer no QR do cupom (inclui os antigos).
 export const ALLOWED_HOSTS = [
   'consultadfe.fazenda.rj.gov.br',
   'www4.fazenda.rj.gov.br',
   'www.fazenda.rj.gov.br',
   'fazenda.rj.gov.br',
 ];
+// Host atual da consulta. Os antigos (ex.: www4) saíram do ar, então a consulta sempre
+// usa este, mantendo a mesma chave e os mesmos parâmetros do QR.
+export const QUERY_HOST = 'consultadfe.fazenda.rj.gov.br';
 export const RJ_UF = '33';
 
 const QR_PATH_SUFFIX = '/consultanfce/qrcode';
@@ -48,7 +51,8 @@ export function parseNfceQr(raw: string): NfceQrResult {
 
   return {
     ok: true,
-    url: `https://${host}/consultaNFCe/QRCode?p=${encodeURIComponent(p)}`,
+    // Consulta sempre pelo host atual, mesmo que o QR aponte para um host antigo.
+    url: `https://${QUERY_HOST}/consultaNFCe/QRCode?p=${encodeURIComponent(p)}`,
     key,
   };
 }

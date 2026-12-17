@@ -299,11 +299,11 @@ Um único diálogo mostra o aviso do limite diário da IA (com a informação de
 Na despensa, o botão de importar nota abre a câmera para ler o QR code do cupom fiscal (NFC-e).
 
 - Por enquanto só há suporte ao Rio de Janeiro (UF 33). QR codes de outros estados são recusados.
-- O servidor (Edge Function `import-nfce`) valida o QR code e busca a nota apenas no domínio da Sefaz RJ. Qualquer outro endereço é rejeitado.
+- **A leitura do cupom é feita no próprio aparelho do usuário**, não no servidor. A Sefaz do RJ bloqueia acessos vindos de servidores/datacenter (como as Edge Functions), então o app valida o QR localmente, baixa o cupom do celular (IP residencial, que a Sefaz aceita) e extrai os itens no cliente. O servidor (Edge Function `import-nfce`) só confere e registra a chave para não duplicar importações.
 - Antes de salvar na despensa, você revisa e edita os itens encontrados na nota.
 - Importar a mesma nota de novo é detectado e sinalizado.
 - O layout da página do cupom pode mudar. Se a Sefaz RJ alterar o HTML, a leitura dos itens pode falhar até o parser ser atualizado.
-- A câmera é um recurso nativo (Android/iOS). Na versão web a tela não oferece leitura.
+- A leitura funciona no app nativo (Android/iOS). No navegador, a Sefaz costuma bloquear a consulta por CORS, então a tela avisa que a importação é melhor pelo aplicativo.
 
 ## Testes
 

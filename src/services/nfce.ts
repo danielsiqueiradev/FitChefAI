@@ -1,3 +1,4 @@
+import { normalizeNfceUnit, parseNfceItems, parseNfceQr } from '../../supabase/functions/_shared/nfce';
 import { supabase } from './supabase';
 import { isNetworkError } from './network-error';
 
@@ -38,29 +39,49 @@ async function extractErrorCode(error: unknown): Promise<{ code: NfceErrorCode; 
   return { code: 'unknown', message };
 }
 
-function toReviewItems(raw: unknown): ReviewItem[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((i): i is { name: string; quantity?: unknown; unit?: unknown } => !!i && typeof (i as { name?: unknown }).name === 'string')
-    .map((i) => ({
-      name: i.name,
-      quantity: typeof i.quantity === 'number' && Number.isFinite(i.quantity) ? i.quantity : 1,
-      unit: typeof i.unit === 'string' ? i.unit : 'un',
-    }));
-}
-
-/** Importa uma NFC-e (RJ) a partir do texto do QR Code. Não consome a cota de IA. */
+/**
+ * Importa uma NFC-e do RJ a partir do texto do QR Code.
+ *
+ * A leitura do cupom é feita AQUI, no aparelho do usuário (IP residencial), porque a Sefaz do
+ * RJ bloqueia o acesso vindo de servidores/datacenter. O QR é validado localmente, o cupom é
+ * baixado do site da Sefaz e os itens são extraídos no cliente. Só a chave vai ao servidor, que
+ * cuida da deduplicação (sem gravar despensa e sem usar cota de IA).
+ */
 export async function importNfce(qr: string): Promise<ImportNfceResult> {
-  const { data, error } = await supabase.functions.invoke('import-nfce', { body: { qr } });
-  if (error) return { ok: false, ...(await extractErrorCode(error)) };
-  if (data?.error?.code) {
-    const code = KNOWN_CODES.includes(data.error.code) ? (data.error.code as NfceErrorCode) : 'unknown';
-    return { ok: false, code, message: data.error.message ?? '' };
+  const parsed = parseNfceQr(qr);
+  if (!parsed.ok) {
+    return parsed.reason === 'other_state'
+      ? { ok: false, code: 'other_state', message: 'Só notas do RJ são aceitas nesta versão.' }
+      : { ok: false, code: 'invalid_qr', message: 'QR Code não é de uma NFC-e do RJ.' };
   }
-  return {
-    ok: true,
-    items: toReviewItems(data?.items),
-    nfceKey: typeof data?.nfce_key === 'string' ? data.nfce_key : '',
-    alreadyImported: data?.already_imported === true,
-  };
+
+  // Baixa o cupom direto do aparelho. A Sefaz aceita IP residencial, não o do servidor.
+  let html: string;
+  try {
+    const res = await fetch(parsed.url, {
+      headers: { Accept: 'text/html,application/xhtml+xml' },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return { ok: false, code: 'sefaz_unavailable', message: 'A Sefaz não respondeu. Tente de novo.' };
+    html = await res.text();
+  } catch {
+    return { ok: false, code: 'sefaz_unavailable', message: 'Não foi possível consultar a Sefaz agora. Verifique a internet e tente de novo.' };
+  }
+
+  const rawItems = parseNfceItems(html);
+  if (rawItems.length === 0) return { ok: false, code: 'no_items', message: 'Não encontramos itens nesta nota. Confira o cupom e tente de novo.' };
+  const items: ReviewItem[] = rawItems.map((i) => ({ name: i.description, quantity: i.quantity, unit: normalizeNfceUnit(i.unit) }));
+
+  // O servidor só confere e registra a chave (deduplicação por usuário).
+  let alreadyImported = false;
+  const { data, error } = await supabase.functions.invoke('import-nfce', { body: { nfce_key: parsed.key } });
+  if (error) {
+    const extracted = await extractErrorCode(error);
+    // Falha na dedup não impede a revisão: seguimos com os itens, sem marcar "já importada".
+    if (extracted.code === 'unauthorized') return { ok: false, ...extracted };
+  } else if (data?.already_imported === true) {
+    alreadyImported = true;
+  }
+
+  return { ok: true, items, nfceKey: parsed.key, alreadyImported };
 }

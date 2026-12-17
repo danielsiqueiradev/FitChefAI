@@ -1,7 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { NoticeDialog, useNotice } from '../../src/components/NoticeDialog';
 import { XIcon } from '../../src/components/icons';
 import { SUPPORTED_UNITS, validatePantryInput, type Unit } from '../../src/domain';
@@ -300,8 +300,13 @@ export default function ImportNfceScreen() {
           void onScan(data);
         }}
       />
-      <View pointerEvents="none" className="absolute inset-x-0 top-6 items-center px-6">
+      <View pointerEvents="none" className="absolute inset-x-0 top-6 items-center gap-2 px-6">
         <Text className={`rounded-xl bg-ink/80 px-4 py-2 text-center text-sm text-fg ${fontSans}`}>Aponte para o QR Code da nota fiscal</Text>
+        {Platform.OS === 'web' && (
+          <Text className={`max-w-sm rounded-xl bg-warn-soft px-4 py-2 text-center text-xs text-warn ${fontSans}`}>
+            A leitura da nota funciona melhor pelo aplicativo. No navegador, a Sefaz pode bloquear a consulta.
+          </Text>
+        )}
       </View>
       {loading && (
         <View className="absolute inset-0 items-center justify-center gap-3 bg-ink/80">
