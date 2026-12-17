@@ -2,7 +2,7 @@
 
 ## Overview
 
-Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já está pronta. A tarefa 10 adiciona as regras de porcionamento do Requirement 7, e a 10.1 já foi feita. A tarefa 12 adiciona o limite de uso da IA do Requirement 8. A tarefa 14 adiciona os avisos em pop-up do Requirement 9. A tarefa 16 adiciona o demonstrativo de uso do Gemini e o alerta por email do Requirement 10. A tarefa 18 adiciona os nomes regionais de alimentos do Requirement 11.
+Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já está pronta. A tarefa 10 adiciona as regras de porcionamento do Requirement 7, e a 10.1 já foi feita. A tarefa 12 adiciona o limite de uso da IA do Requirement 8. A tarefa 14 adiciona os avisos em pop-up do Requirement 9. A tarefa 16 adiciona o demonstrativo de uso do Gemini e o alerta por email do Requirement 10. A tarefa 18 adiciona os nomes regionais de alimentos do Requirement 11. A tarefa 20 adiciona a importação da despensa por QR Code de NFC-e do RJ do Requirement 12.
 
 ## Tasks
 
@@ -354,7 +354,45 @@ Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já 
 - [ ] 19. Checkpoint - nomes regionais
   - Rodar vitest e os dois `tsc`, publicar `fitchef-generate-recipes` e `suggest-substitute`, atualizar o README e fazer commit. Perguntar ao usuário se houver dúvidas.
 
+- [ ] 20. Implementar a importação por QR Code de NFC-e do RJ
+  - [ ] 20.1 Criar `_shared/nfce.ts`
+    - `ALLOWED_HOSTS`, `parseNfceQr` (https, host do RJ, path, chave de 44 dígitos, UF 33), `parseNfceItems` e `normalizeNfceUnit`
+    - _Requirements: 12.2, 12.3, 12.5, 12.6_
+  - [ ]* 20.2 Escrever property test da validação do QR
+    - **Property 31: Validação do QR da NFC-e do RJ**
+    - **Validates: Requirements 12.2, 12.3, 12.4**
+  - [ ]* 20.3 Escrever property test da normalização de unidade
+    - **Property 32: Normalização de unidade do cupom**
+    - **Validates: Requirements 12.6**
+  - [ ]* 20.4 Escrever testes de exemplo de `parseNfceItems`
+    - Páginas de consulta salvas, com itens, quantidades e unidades; página sem itens devolve vazio
+    - _Requirements: 12.5, 12.11_
+  - [ ] 20.5 Escrever a migração `20250101000011_create_nfce_imports.sql`
+    - Tabela `nfce_imports` com chave `(user_id, nfce_key)` e RLS por `user_id`
+    - _Requirements: 12.9_
+  - [ ] 20.6 Implementar a Edge Function `import-nfce`
+    - Autenticar (401 sem JWT, antes de qualquer fetch); `parseNfceQr`; fetch só no Allowed_Host com timeout; `parseNfceItems`; dedup por `nfce_key`
+    - Códigos `invalid_qr`, `other_state`, `sefaz_unavailable`, `no_items` e `already_imported`
+    - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 12.9, 12.10, 12.11, 12.12_
+  - [ ]* 20.7 Escrever testes de exemplo do handler
+    - Fetch preso ao Allowed_Host, QR de outro estado, Sefaz fora do ar, timeout, HTML sem itens, 401 e chave repetida
+    - _Requirements: 12.4, 12.9, 12.10, 12.11, 12.12_
+  - [ ] 20.8 Criar o serviço e a tela de importação no app
+    - Instalar `expo-camera`; tela `import-nfce.tsx` com scanner de QR e tratamento de permissão negada
+    - `importNfce(qr)` em `src/services/nfce.ts`; lista de Review_Items editáveis; salvar com `validatePantryInput` e `createPantryItem`; botão "Importar nota (RJ)" na Despensa
+    - Mapear os erros no Notice_Dialog com a origem `nfce`
+    - _Requirements: 12.1, 12.7, 12.8, 12.13_
+  - [ ]* 20.9 Escrever testes de exemplo da tela
+    - Revisão antes de salvar, gravação só dos válidos, permissão de câmera negada e aviso de chave repetida
+    - _Requirements: 12.7, 12.8, 12.9, 12.13_
+
+- [ ] 21. Checkpoint - importação de NFC-e
+  - Rodar vitest e os dois `tsc`, aplicar a migração 0011, publicar `import-nfce`, testar com um QR real de um cupom do RJ, atualizar o README e fazer commit. Perguntar ao usuário se houver dúvidas.
+
 ## Notes
+
+- Só o RJ (UF 33) é aceito nesta versão. O layout do cupom da Sefaz pode mudar, então a revisão do usuário antes de salvar é obrigatória.
+- `expo-camera` precisa das permissões de câmera no `app.json` (iOS `NSCameraUsageDescription`, Android `CAMERA`).
 
 - A tarefa 18.8 depende do Substitution_Service da Entrega 3.
 - O dicionário de sinônimos é extensível: novos grupos entram só adicionando linhas em `SYNONYM_GROUPS`.
@@ -403,7 +441,10 @@ Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já 
   { "id": 26, "tasks": ["17", "18.1"] },
   { "id": 27, "tasks": ["18.2", "18.3", "18.4", "18.5", "18.6", "18.8"] },
   { "id": 28, "tasks": ["18.7", "18.9"] },
-  { "id": 29, "tasks": ["19"] }
+  { "id": 29, "tasks": ["19", "20.1", "20.5"] },
+  { "id": 30, "tasks": ["20.2", "20.3", "20.4", "20.6", "20.8"] },
+  { "id": 31, "tasks": ["20.7", "20.9"] },
+  { "id": 32, "tasks": ["21"] }
 ]
 }
 ```

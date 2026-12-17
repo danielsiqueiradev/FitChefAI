@@ -412,6 +412,54 @@ Como entra no que já existe:
 
 O dicionário é a única fonte dos grupos e é reusado pelo app e pelas Edge Functions, como os outros módulos de `_shared`. Novos grupos entram só adicionando linhas em `SYNONYM_GROUPS`.
 
+### Importação por QR Code de NFC-e do RJ (NFCe_Import_Service)
+
+O QR Code da NFC-e do RJ aponta para a consulta da Sefaz. Desde 19/12/2023 o host é `consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode` ([NDD](https://ndd.tech/fiscal-blog/sefaz-rj-alteracao-na-url-do-qrcode-da-nfce-impacta-nas-operacoes-fiscais-das-empresas/)); cupons antigos usam `www4.fazenda.rj.gov.br/consultaNFCe/QRCode` ([Projeto ACBr](https://www.projetoacbr.com.br/forum/topic/75299-leitura-do-qrcode/)). O parâmetro é `?p=<chave44>|<versao>|<ambiente>|<...>`, e os dois primeiros dígitos da chave são a UF (33 = RJ). A leitura e a consulta rodam numa Edge Function, por dois motivos: o HTML da Sefaz muda e não deve ficar preso ao app, e a validação do destino evita que um QR forjado faça o servidor buscar uma URL arbitrária (SSRF).
+
+```mermaid
+flowchart LR
+  CAM[Câmera expo-camera] -->|texto do QR| APP[Tela import-nfce]
+  APP -->|POST qr| EF[import-nfce]
+  EF -->|parseNfceQr valida host + UF 33| EF
+  EF -->|fetch só em Allowed_Host| SEFAZ[(Sefaz RJ)]
+  EF -->|parseNfceItems| APP
+  APP -->|usuário revisa e confirma| DB[(pantry_items + nfce_imports)]
+```
+
+Lógica pura em `_shared/nfce.ts`:
+
+```ts
+const ALLOWED_HOSTS = ['consultadfe.fazenda.rj.gov.br', 'www4.fazenda.rj.gov.br'];
+const RJ_UF = '33';
+parseNfceQr(raw: string): { ok: true; url: string; key: string } | { ok: false; reason: 'invalid_qr' | 'other_state' };
+  // aceita só https, host em ALLOWED_HOSTS, path /consultaNFCe/QRCode, p com chave de 44 dígitos; UF != 33 → other_state
+parseNfceItems(html: string): { description: string; quantity: number; unit: string }[];
+normalizeNfceUnit(raw: string): Unit;      // kg, g, l, ml, un...; "UN","UNID","PC" → un; "KG" → kg; "L" → l; desconhecido → un
+```
+
+`parseNfceQr` reconstrói a URL a partir das partes validadas, em vez de confiar na string recebida. Só `https` passa; qualquer outro host, caminho ou chave malformada dá `invalid_qr`. Isso mantém o fetch preso ao domínio da Sefaz do RJ.
+
+`parseNfceItems` lê a tabela de itens da página de consulta: para cada linha, a descrição, a quantidade (`Qtde`) e a unidade (`UN`). Como o HTML é um formato externo e instável, essa função é coberta por testes de exemplo com páginas reais salvas, não por property tests, e o design assume que o layout pode mudar; nesse caso o retorno é vazio e o serviço responde `no_items`.
+
+Edge Function `import-nfce/index.ts` e `handler.ts` (dependências injetáveis, como as outras):
+- Autentica pelo JWT (401 sem usuário, Req. 12.12) antes de qualquer fetch.
+- `parseNfceQr`. Em `invalid_qr` responde 400 `invalid_qr`; em `other_state` responde 422 `other_state`.
+- `fetch(url, { signal: AbortSignal.timeout(12000) })` só com a URL validada. Timeout ou status não-OK → 502 `sefaz_unavailable` (Req. 12.10).
+- `parseNfceItems`. Lista vazia → 422 `no_items` (Req. 12.11).
+- Dedup: tabela `nfce_imports (user_id, nfce_key, imported_at, primary key (user_id, nfce_key))`. O serviço devolve `already_imported: true` quando a chave já consta, e o app avisa (Req. 12.9). A gravação dos itens é feita pelo app, com o cliente do usuário, depois da revisão; o registro da chave acontece junto, numa inserção com `on conflict do nothing`.
+- O NFCe_Import_Service não chama o LLM, então não gasta AI_Call (Req. 8.7 continua valendo).
+
+App:
+- Dependência nova `expo-camera` (compatível com o Expo, instalada com `npx expo install`). Tela `app/(app)/import-nfce.tsx` com o scanner (`CameraView` com `barcodeScannerSettings` para `qr`). Sem permissão, a tela explica e oferece `Linking.openSettings()` (Req. 12.13).
+- Lido o QR, chama `importNfce(qr)` em `src/services/nfce.ts`. O resultado vira uma lista de Review_Items editáveis (nome, quantidade, unidade num seletor das Supported_Units, validade opcional). O usuário ajusta e remove itens antes de salvar (Req. 12.7).
+- "Salvar na despensa" valida cada Review_Item com `validatePantryInput` e insere os válidos via `createPantryItem` (Req. 12.8). Os inválidos ficam destacados para correção.
+- Um botão "Importar nota (RJ)" entra na tela da Despensa, ao lado de "Adicionar item".
+- Os erros `invalid_qr`, `other_state`, `sefaz_unavailable`, `no_items` e `already_imported` entram no Notice_Catalog do Requirement 9, com a origem `nfce`.
+
+Migração aditiva `20250101000011_create_nfce_imports.sql`: tabela `nfce_imports` com RLS `for all using (auth.uid() = user_id) with check (auth.uid() = user_id)`.
+
+Limites conhecidos: o layout do cupom da Sefaz pode mudar e quebrar `parseNfceItems`; por isso a revisão do usuário é obrigatória e o app nunca grava direto. Alguns cupons trazem a quantidade em peso variável (ex.: granel), e nesses casos a unidade cai para a do cupom ou `un`.
+
 ### Consumption_Service
 
 ```sql
@@ -518,6 +566,7 @@ Biblioteca: **Vitest** com **fast-check** para property-based tests, no mínimo 
   - salvar o destinatário (10.18).
 
   Os testes de integração cobrem os grants das tabelas (10.4) e a deduplicação com alertas simultâneos (10.16).
+- **Importação de NFC-e:** os Properties 31 e 32 rodam com fast-check sobre `nfce.ts`. Como o HTML da Sefaz é um formato externo, `parseNfceItems` é coberta por testes de exemplo com páginas salvas. Os testes de exemplo cobrem o fetch preso ao Allowed_Host (12.4), a extração de itens (12.5), o fluxo de revisão e a gravação validada (12.7, 12.8), os erros tratados (12.9 a 12.11), a permissão de câmera negada (12.11) e o timeout (12.12). Um teste de integração cobre 401 sem JWT e a dedup por usuário (12.10).
 - **Nomes regionais:** os Properties 28 a 30 rodam com fast-check sobre `synonyms.ts`, `recipe-filter.ts` e `portion-rules.ts`. Os testes de exemplo cobrem a troca que respeita o sinônimo de uma restrição (11.3), a frase do prompt sobre o nome cadastrado (11.5) e o Almost_Mode que reescreve o faltante (11.6).
 - **Avisos:** os Properties 19 a 21 rodam com fast-check sobre `notices.ts`. Os testes com React Native Testing Library cobrem estes casos:
   - as ações do pop-up de limite (9.2) e a tabela de ações (9.5);
@@ -720,3 +769,15 @@ O resultado é comparado a um modelo de referência escrito à parte no teste.
 *For any* Recipe em Almost_Mode e despensa, todo ingrediente ausente cujo nome está no mesmo Synonym_Group de um Active_Pantry_Item, com unidade compatível e quantidade até o estoque, é reescrito por `resolveSynonymMissing` para `in_stock: true` com o `pantry_item_id` desse item. Os demais ingredientes ficam inalterados.
 
 **Validates: Requirements 11.6**
+
+### Property 31: Validação do QR da NFC-e do RJ
+
+*For any* string, `parseNfceQr` devolve `ok: true` se e somente se a string é uma URL `https` com host em `ALLOWED_HOSTS`, caminho `/consultaNFCe/QRCode` e um parâmetro `p` cujo primeiro campo é uma chave de 44 dígitos. Quando a chave começa com UF diferente de `33`, o motivo é `other_state`; nos demais casos inválidos, `invalid_qr`. A `url` devolvida tem host em `ALLOWED_HOSTS`.
+
+**Validates: Requirements 12.2, 12.3, 12.4**
+
+### Property 32: Normalização de unidade do cupom
+
+*For any* sigla de unidade, `normalizeNfceUnit` devolve uma Supported_Unit. Siglas conhecidas mapeiam para a unidade correspondente e qualquer sigla fora da lista devolve `un`.
+
+**Validates: Requirements 12.6**

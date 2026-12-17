@@ -7,7 +7,7 @@ O FitChef AI é um aplicativo de gestão de despensa e nutrição fitness. O sis
 Premissas adotadas:
 - Itens "próximos do vencimento" são os que vencem em até 3 dias a partir da data atual.
 - Ingredientes básicos assumidos como sempre disponíveis: água, sal, pimenta e azeite/óleo.
-- Importação via QR Code de NFC-e está fora do escopo desta versão.
+- A importação por QR Code de NFC-e cobre apenas o Rio de Janeiro (UF 33) nesta versão.
 - A despensa vai para o LLM em `g` e `ml` (1 kg vira 1000 g; 1,5 l vira 1500 ml). O Recipe_Generator converte a resposta de volta para a unidade do Pantry_Item antes de validar, salvar e dar baixa. O banco guarda sempre a unidade cadastrada pelo usuário.
 - As faixas de porção do Requirement 7 valem por porção, ou seja, a quantidade do ingrediente dividida pelo número de porções da Recipe.
 
@@ -65,6 +65,12 @@ Premissas adotadas:
 - **Synonym_Group**: Conjunto de nomes que se referem ao mesmo alimento em regiões diferentes do Brasil (ex.: `mandioca`, `aipim`, `macaxeira`). Cada grupo tem um nome canônico.
 - **Ingredient_Synonyms**: Tabela do FitChef_App que lista os Synonym_Groups e, para cada um, o nome canônico, a lista de sinônimos e a Portion_Category.
 - **Canonical_Name**: Nome canônico de um Synonym_Group, usado na classificação e nas mensagens.
+- **NFCe_QR**: Conteúdo do QR Code impresso em um cupom de NFC-e.
+- **NFCe_Key**: Chave de acesso de 44 dígitos da NFC-e. Os dois primeiros dígitos são o código da UF emissora (33 é o Rio de Janeiro).
+- **Allowed_Host**: Domínio da Sefaz do Rio de Janeiro autorizado para a consulta: `consultadfe.fazenda.rj.gov.br` ou `www4.fazenda.rj.gov.br`.
+- **NFCe_Import_Service**: Supabase Edge Function `import-nfce`, que valida o NFCe_QR, consulta a Sefaz e devolve os itens do cupom.
+- **NFCe_Item**: Item lido do cupom, com descrição, quantidade e unidade.
+- **Review_Item**: NFCe_Item que o usuário revisa (nome, quantidade, unidade e validade) antes de virar Pantry_Item.
 - **Default_Servings**: Número de porções usado quando o usuário não configurou porções na tela "Configurar IA". O valor é 1.
 
 ## Requirements
@@ -253,3 +259,23 @@ Premissas adotadas:
 5. THE Recipe_Generator SHALL instruir o LLM a usar o nome do ingrediente exatamente como está cadastrado no Pantry_Item correspondente.
 6. WHERE o Almost_Mode está ativo, IF um ingrediente ausente pertence ao mesmo Synonym_Group de um Active_Pantry_Item, THEN THE Recipe_Generator SHALL tratar esse ingrediente como em estoque, referenciando esse Active_Pantry_Item.
 7. THE FitChef_App SHALL reconhecer os nomes de um Synonym_Group sem diferenciar maiúsculas, minúsculas e acentos.
+
+### Requirement 12: Importação da Despensa por QR Code de NFC-e do RJ
+
+**User Story:** Como usuário do Rio de Janeiro, quero escanear o QR Code do cupom do mercado para importar os itens da compra, para não cadastrar tudo à mão.
+
+#### Acceptance Criteria
+
+1. WHEN o usuário aponta a câmera para um NFCe_QR, THE FitChef_App SHALL ler o conteúdo do QR Code e enviá-lo ao NFCe_Import_Service.
+2. IF o conteúdo do NFCe_QR não tem um Allowed_Host, o caminho de consulta de NFC-e e uma NFCe_Key de 44 dígitos com UF igual a 33, THEN THE NFCe_Import_Service SHALL rejeitar a importação com um erro de QR inválido, sem buscar nenhuma URL.
+3. IF a NFCe_Key tem UF diferente de 33, THEN THE NFCe_Import_Service SHALL rejeitar a importação informando que só o Rio de Janeiro é aceito nesta versão.
+4. THE NFCe_Import_Service SHALL buscar o cupom somente em um Allowed_Host, usando a URL validada a partir do NFCe_QR.
+5. WHEN a Sefaz responde o cupom, THE NFCe_Import_Service SHALL extrair a descrição, a quantidade e a unidade de cada NFCe_Item.
+6. THE NFCe_Import_Service SHALL converter a unidade de cada NFCe_Item para uma Supported_Unit, usando `un` quando a unidade do cupom não corresponder a nenhuma.
+7. WHEN o NFCe_Import_Service devolve os NFCe_Items, THE FitChef_App SHALL exibi-los como Review_Items editáveis antes de qualquer gravação.
+8. WHEN o usuário confirma os Review_Items, THE FitChef_App SHALL validar cada um com as regras de Pantry_Item e persistir os válidos como Pantry_Items do usuário.
+9. IF o usuário já importou a mesma NFCe_Key, THEN THE NFCe_Import_Service SHALL não duplicar os itens dessa importação.
+10. IF a Sefaz não responde dentro do tempo limite ou responde com erro, THEN THE NFCe_Import_Service SHALL retornar um erro que informa a indisponibilidade, sem gravar nada.
+11. IF a resposta da Sefaz não contém itens reconhecíveis, THEN THE NFCe_Import_Service SHALL retornar um erro informando que não foi possível ler os itens do cupom.
+12. IF a requisição ao NFCe_Import_Service não tem usuário autenticado, THEN THE NFCe_Import_Service SHALL responder 401 sem buscar nenhuma URL.
+13. IF o usuário nega a permissão de câmera, THEN THE FitChef_App SHALL explicar que a permissão é necessária e oferecer abrir as configurações.
