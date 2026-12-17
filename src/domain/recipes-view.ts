@@ -1,0 +1,120 @@
+// Lógica pura da tela de Receitas (sem I/O), testável com Vitest.
+import { normalize } from './pantry-view';
+
+export interface RecipeMacros {
+  kcal: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+}
+
+export interface ListIngredient {
+  name: string;
+  pantry_item_id: string | null;
+  in_stock: boolean;
+  quantity: number;
+  unit: string;
+  is_staple?: boolean;
+}
+
+/** Receita como vem de generated_recipes. */
+export interface SavedRecipe {
+  id: string;
+  title: string;
+  meal_type: string | null;
+  prep_time_minutes: number | null;
+  servings: number | null;
+  ingredients: ListIngredient[];
+  instructions: string[];
+  macros: RecipeMacros;
+  is_favorite: boolean;
+  cooked_at: string | null;
+  created_at: string;
+  /** Só nas receitas recém-geradas (não fica gravado). */
+  priority_reason?: string;
+  difficulty?: 'easy' | 'medium' | 'hard';
+}
+
+export const TAG_HIGH_PROTEIN = 'Alto em proteína';
+export const TAG_LOW_CARB = 'Low carb';
+export const TAG_QUICK = 'Rápida';
+
+const MEAL_LABELS: Record<string, string> = {
+  'café da manhã': 'Café da manhã',
+  almoço: 'Almoço',
+  lanche: 'Lanche',
+  jantar: 'Jantar',
+  'pré-treino': 'Pré-treino',
+  'pós-treino': 'Pós-treino',
+};
+
+export const mealLabel = (m: string | null) => (m ? MEAL_LABELS[m] ?? m : null);
+
+const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+/**
+ * Etiquetas calculadas a partir dos dados da receita:
+ * - Alto em proteína: ≥ 30% das kcal vêm de proteína, ou ≥ 30 g por porção.
+ * - Low carb: ≤ 20% das kcal vêm de carboidrato (e a receita tem kcal).
+ * - Rápida: até 15 min de preparo.
+ */
+export function recipeTags(r: Pick<SavedRecipe, 'meal_type' | 'prep_time_minutes' | 'macros'>): string[] {
+  const tags: string[] = [];
+  const meal = mealLabel(r.meal_type);
+  if (meal) tags.push(meal);
+  const kcal = n(r.macros?.kcal);
+  const p = n(r.macros?.protein_g);
+  const c = n(r.macros?.carbs_g);
+  if (p >= 30 || (kcal > 0 && (p * 4) / kcal >= 0.3)) tags.push(TAG_HIGH_PROTEIN);
+  if (kcal > 0 && (c * 4) / kcal <= 0.2) tags.push(TAG_LOW_CARB);
+  if (r.prep_time_minutes != null && r.prep_time_minutes <= 15) tags.push(TAG_QUICK);
+  return tags;
+}
+
+export const FILTERS = ['Todas', 'Salvas', 'Feitas', TAG_HIGH_PROTEIN, TAG_LOW_CARB, TAG_QUICK] as const;
+export type RecipeFilter = (typeof FILTERS)[number];
+
+/** Aplica o filtro selecionado e a busca (título ou ingrediente, sem acentos). */
+export function visibleRecipes(list: SavedRecipe[], filter: RecipeFilter, query: string): SavedRecipe[] {
+  const q = normalize(query);
+  return list.filter((r) => {
+    const byFilter =
+      filter === 'Todas'
+        ? true
+        : filter === 'Salvas'
+          ? r.is_favorite
+          : filter === 'Feitas'
+            ? r.cooked_at != null
+            : recipeTags(r).includes(filter);
+    if (!byFilter) return false;
+    if (!q) return true;
+    return normalize(r.title).includes(q) || r.ingredients.some((i) => normalize(i.name).includes(q));
+  });
+}
+
+/**
+ * Quantos ingredientes (sem contar os básicos) estão hoje na despensa.
+ * Um ingrediente conta se o item da despensa dele ainda está ativo.
+ */
+export function pantryMatch(r: Pick<SavedRecipe, 'ingredients'>, activePantryIds: Set<string>): { have: number; total: number } {
+  const main = r.ingredients.filter((i) => !i.is_staple);
+  const have = main.filter((i) => i.pantry_item_id != null && activePantryIds.has(i.pantry_item_id)).length;
+  return { have, total: main.length };
+}
+
+/** "20 min · 2 porções · ontem" (partes ausentes são omitidas). */
+export function recipeMeta(r: Pick<SavedRecipe, 'prep_time_minutes' | 'servings'>, when?: string): string {
+  return [
+    r.prep_time_minutes ? `${r.prep_time_minutes} min` : null,
+    r.servings ? `${r.servings} ${r.servings > 1 ? 'porções' : 'porção'}` : null,
+    when || null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** Quantidade do ingrediente para leitura: "0,2 kg", "12 un". */
+export function ingredientAmount(i: Pick<ListIngredient, 'quantity' | 'unit'>): string {
+  const q = Math.round(n(i.quantity) * 100) / 100;
+  return `${String(q).replace('.', ',')} ${i.unit}`;
+}

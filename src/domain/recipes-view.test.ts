@@ -1,0 +1,99 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import {
+  FILTERS,
+  ingredientAmount,
+  pantryMatch,
+  recipeMeta,
+  recipeTags,
+  visibleRecipes,
+  type SavedRecipe,
+} from './recipes-view';
+
+const base = (over: Partial<SavedRecipe>): SavedRecipe => ({
+  id: 'r',
+  title: 'Receita',
+  meal_type: 'almoço',
+  prep_time_minutes: 20,
+  servings: 2,
+  ingredients: [],
+  instructions: [],
+  macros: { kcal: 500, protein_g: 20, carbs_g: 60, fat_g: 15 },
+  is_favorite: false,
+  cooked_at: null,
+  created_at: '2026-12-16T12:00:00Z',
+  ...over,
+});
+
+const ing = (name: string, id: string | null, staple = false) => ({
+  name,
+  pantry_item_id: id,
+  in_stock: id != null,
+  quantity: 1,
+  unit: 'un',
+  is_staple: staple,
+});
+
+describe('recipeTags', () => {
+  it('calcula as etiquetas a partir dos dados', () => {
+    expect(recipeTags(base({ macros: { kcal: 520, protein_g: 48, carbs_g: 42, fat_g: 16 } }))).toEqual(['Almoço', 'Alto em proteína']);
+    expect(recipeTags(base({ macros: { kcal: 380, protein_g: 42, carbs_g: 12, fat_g: 18 }, prep_time_minutes: 10 }))).toEqual([
+      'Almoço',
+      'Alto em proteína',
+      'Low carb',
+      'Rápida',
+    ]);
+    expect(recipeTags(base({ meal_type: 'café da manhã', macros: { kcal: 300, protein_g: 10, carbs_g: 45, fat_g: 8 } }))).toEqual([
+      'Café da manhã',
+    ]);
+  });
+
+  it('não quebra com macros zerados ou ausentes', () => {
+    expect(recipeTags(base({ meal_type: null, prep_time_minutes: null, macros: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 } }))).toEqual([]);
+  });
+});
+
+describe('visibleRecipes', () => {
+  const list = [
+    base({ id: '1', title: 'Bowl de frango', is_favorite: true, ingredients: [ing('Peito de frango', 'a')] }),
+    base({ id: '2', title: 'Omelete', cooked_at: '2026-12-16T13:00:00Z', ingredients: [ing('Ovos', 'b')], prep_time_minutes: 10 }),
+    base({ id: '3', title: 'Feijão tropeiro', ingredients: [ing('Feijão', 'c')] }),
+  ];
+
+  it('filtra por salvas, feitas e etiqueta', () => {
+    expect(visibleRecipes(list, 'Salvas', '').map((r) => r.id)).toEqual(['1']);
+    expect(visibleRecipes(list, 'Feitas', '').map((r) => r.id)).toEqual(['2']);
+    expect(visibleRecipes(list, 'Rápida', '').map((r) => r.id)).toEqual(['2']);
+  });
+
+  it('busca por título ou ingrediente, sem acentos', () => {
+    expect(visibleRecipes(list, 'Todas', 'FEIJAO').map((r) => r.id)).toEqual(['3']);
+    expect(visibleRecipes(list, 'Todas', 'ovos').map((r) => r.id)).toEqual(['2']);
+  });
+
+  it('sempre devolve um subconjunto da lista, na mesma ordem', () => {
+    fc.assert(
+      fc.property(fc.constantFrom(...FILTERS), fc.string(), (f, q) => {
+        const out = visibleRecipes(list, f, q);
+        const idx = out.map((r) => list.indexOf(r));
+        expect(idx.every((i) => i >= 0)).toBe(true);
+        expect([...idx].sort((a, b) => a - b)).toEqual(idx);
+      }),
+    );
+  });
+});
+
+describe('pantryMatch, recipeMeta e ingredientAmount', () => {
+  it('conta só ingredientes principais ainda ativos na despensa', () => {
+    const r = base({ ingredients: [ing('Frango', 'a'), ing('Arroz', 'b'), ing('Queijo', null), ing('sal', null, true)] });
+    expect(pantryMatch(r, new Set(['a']))).toEqual({ have: 1, total: 3 });
+    expect(pantryMatch(r, new Set(['a', 'b']))).toEqual({ have: 2, total: 3 });
+  });
+
+  it('monta o texto de tempo, porções e quando', () => {
+    expect(recipeMeta(base({}), 'ontem')).toBe('20 min · 2 porções · ontem');
+    expect(recipeMeta(base({ servings: 1 }))).toBe('20 min · 1 porção');
+    expect(recipeMeta(base({ servings: null, prep_time_minutes: null }), 'hoje')).toBe('hoje');
+    expect(ingredientAmount({ quantity: 0.2, unit: 'kg' })).toBe('0,2 kg');
+  });
+});

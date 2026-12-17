@@ -5,6 +5,7 @@ import { getProfile } from './profile';
 import { supabase } from './supabase';
 
 export interface LastRecipe {
+  id?: string;
   title: string;
   prep_time_minutes: number | null;
   created_at: string;
@@ -36,7 +37,7 @@ export async function getHomeData(now: Date = new Date()): Promise<HomeData> {
     supabase.from('generated_recipes').select('id', { count: 'exact', head: true }),
     supabase
       .from('generated_recipes')
-      .select('title, prep_time_minutes, created_at, macros')
+      .select('id, title, prep_time_minutes, created_at, macros')
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),

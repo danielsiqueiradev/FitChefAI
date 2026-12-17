@@ -1,3 +1,4 @@
+import type { ListIngredient, RecipeMacros, SavedRecipe } from '../domain/recipes-view';
 import type { Unit } from '../domain/types';
 import { supabase } from './supabase';
 
@@ -87,4 +88,77 @@ export async function generateRecipes(
     recipes: Array.isArray(data?.recipes) ? data.recipes : [],
     reason: data?.reason,
   };
+}
+
+const HISTORY_COLUMNS =
+  'id, title, meal_type, prep_time_minutes, servings, ingredients_used, instructions, macros, is_favorite, cooked_at, created_at';
+
+type HistoryRow = {
+  id: string;
+  title: string;
+  meal_type: string | null;
+  prep_time_minutes: number | null;
+  servings: number | null;
+  ingredients_used: unknown;
+  instructions: unknown;
+  macros: unknown;
+  is_favorite: boolean | null;
+  cooked_at: string | null;
+  created_at: string;
+};
+
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+/** Converte uma linha do banco, tolerando JSON incompleto de receitas antigas. */
+export function toSavedRecipe(row: HistoryRow): SavedRecipe {
+  const m = (row.macros ?? {}) as Partial<RecipeMacros>;
+  const ingredients = Array.isArray(row.ingredients_used)
+    ? (row.ingredients_used as Partial<ListIngredient>[])
+        .filter((i) => i && typeof i.name === 'string')
+        .map((i) => ({
+          name: i.name as string,
+          pantry_item_id: typeof i.pantry_item_id === 'string' ? i.pantry_item_id : null,
+          in_stock: i.in_stock === true,
+          quantity: num(i.quantity),
+          unit: typeof i.unit === 'string' ? i.unit : '',
+          is_staple: i.is_staple === true,
+        }))
+    : [];
+  return {
+    id: row.id,
+    title: row.title,
+    meal_type: row.meal_type,
+    prep_time_minutes: row.prep_time_minutes,
+    servings: row.servings,
+    ingredients,
+    instructions: Array.isArray(row.instructions) ? (row.instructions as unknown[]).filter((s): s is string => typeof s === 'string') : [],
+    macros: { kcal: num(m.kcal), protein_g: num(m.protein_g), carbs_g: num(m.carbs_g), fat_g: num(m.fat_g) },
+    is_favorite: row.is_favorite === true,
+    cooked_at: row.cooked_at,
+    created_at: row.created_at,
+  };
+}
+
+/** Histórico de receitas do usuário, mais recentes primeiro. */
+export async function listRecipes(limit = 60): Promise<SavedRecipe[]> {
+  const { data, error } = await supabase
+    .from('generated_recipes')
+    .select(HISTORY_COLUMNS)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as HistoryRow[]).map(toSavedRecipe);
+}
+
+/** Marca ou desmarca a receita como salva. A RLS só deixa mudar as próprias. */
+export async function setFavorite(id: string, favorite: boolean): Promise<void> {
+  const { error } = await supabase.from('generated_recipes').update({ is_favorite: favorite }).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+/** Ids dos itens ativos da despensa, para mostrar "X de Y ingredientes na despensa". */
+export async function activePantryIds(): Promise<Set<string>> {
+  const { data, error } = await supabase.from('pantry_items').select('id').is('archived_at', null).gt('quantity', 0);
+  if (error) throw new Error(error.message);
+  return new Set((data ?? []).map((r: { id: string }) => r.id));
 }

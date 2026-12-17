@@ -36,6 +36,15 @@ Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e 
 - Cada receita traz tempo de preparo, dificuldade, ingredientes com quantidades, modo de preparo e macros (kcal, proteína, carboidrato, gordura).
 - A resposta da IA é validada no servidor antes de chegar ao app. O servidor descarta receitas com ingredientes que não estão na despensa, com quantidade maior que o estoque ou com unidade incompatível. As unidades `g`↔`kg` e `ml`↔`l` são convertidas.
 
+### Tela de receitas
+- **Suas receitas:** histórico de tudo o que a IA gerou, do mais recente ao mais antigo.
+- **Gerar nova receita:** abre um painel com a refeição e o Modo Quase. As receitas novas entram no topo da lista.
+- **Busca e filtros:** busca por nome da receita ou de ingrediente. Filtros: Todas, Salvas, Feitas, Alto em proteína, Low carb e Rápida.
+- **Etiquetas automáticas:** a refeição; "Alto em proteína" quando a proteína dá ≥ 30% das kcal ou ≥ 30 g; "Low carb" quando o carboidrato dá ≤ 20% das kcal; "Rápida" quando o preparo leva até 15 min; "Feita" quando a receita já foi preparada.
+- **Salvar:** marca a receita como favorita (`is_favorite`) e a mostra no filtro Salvas.
+- **Despensa:** cada card mostra quantos ingredientes principais ainda estão na despensa hoje.
+- **Detalhe:** macros por porção, ingredientes com quantidade (o que falta aparece como "comprar"), modo de preparo e o botão **Fiz essa receita**.
+
 ### Modo "Faltou só um item"
 - Aceita receitas em que pelo menos 80% dos ingredientes, sem contar os básicos, estão em estoque.
 - Os itens que faltam aparecem em vermelho como **(faltando)**. Os básicos aparecem como **(básico)**.

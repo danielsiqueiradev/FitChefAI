@@ -500,7 +500,7 @@ export function PantryView({ api, startWithForm = false, today = new Date() }: {
               </View>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => router.navigate('/recipes')}
+                onPress={() => router.navigate({ pathname: '/recipes', params: { generate: '1' } })}
                 className="h-12 flex-row items-center justify-center gap-2 rounded-2xl border border-mint/40 bg-mint-soft px-5 hover:bg-mint"
               >
                 <SparkIcon color={MINT} />

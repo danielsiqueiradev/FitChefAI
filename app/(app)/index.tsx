@@ -280,7 +280,9 @@ export function HomeView({ data, now, error }: { data: HomeData; now: Date; erro
             <Pressable
               accessibilityRole="button"
               onPress={() =>
-                data.pantryCount > 0 ? router.navigate('/recipes') : router.navigate({ pathname: '/pantry', params: { add: '1' } })
+                data.pantryCount > 0
+                  ? router.navigate({ pathname: '/recipes', params: { generate: '1' } })
+                  : router.navigate({ pathname: '/pantry', params: { add: '1' } })
               }
               className="h-12 flex-row items-center justify-center gap-2 rounded-2xl bg-mint px-5 active:opacity-90"
               style={GLOW}
@@ -308,11 +310,17 @@ export function HomeView({ data, now, error }: { data: HomeData; now: Date; erro
               Última receita gerada
             </Text>
             <Link href="/recipes" className={`text-sm text-muted hover:text-mint ${fontSans}`}>
-              Gerar novas
+              Ver todas
             </Link>
           </View>
           {last ? (
-            <View className={`gap-4 rounded-2xl border border-line bg-surface p-4 md:p-5 ${md ? 'flex-row items-center justify-between' : ''}`}>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`Ver receita: ${last.title}`}
+              disabled={!last.id}
+              onPress={() => last.id && router.navigate({ pathname: '/recipes', params: { open: last.id } })}
+              className={`gap-4 rounded-2xl border border-line bg-surface p-4 hover:border-mint/40 md:p-5 ${md ? 'flex-row items-center justify-between' : ''}`}
+            >
               <View className={`gap-1 ${md ? 'flex-1' : ''}`}>
                 <Text className={`font-semibold tracking-tight text-fg ${fontSans}`}>{last.title}</Text>
                 <Text className={`text-xs text-muted ${fontMono}`}>
@@ -327,7 +335,7 @@ export function HomeView({ data, now, error }: { data: HomeData; now: Date; erro
                 <Chip tone="plain">{`C ${formatInt(last.macros.carbs_g)}g`}</Chip>
                 <Chip tone="plain">{`G ${formatInt(last.macros.fat_g)}g`}</Chip>
               </View>
-            </View>
+            </Pressable>
           ) : (
             <View className="rounded-2xl border border-dashed border-line p-4">
               <Text className={`text-sm text-muted ${fontSans}`}>Nenhuma receita gerada ainda.</Text>

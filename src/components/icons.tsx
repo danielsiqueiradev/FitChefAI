@@ -188,3 +188,20 @@ export function XIcon({ size = 16, color = '#8A9890', strokeWidth = 2 }: IconPro
     </Svg>
   );
 }
+
+/** Marcador de "salvar". `filled` pinta o interior quando a receita está salva. */
+export function BookmarkIcon({ size = 16, color = '#8A9890', strokeWidth = 2, filled = false }: IconProps & { filled?: boolean }) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} fill={filled ? color : 'none'} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z" />
+    </Svg>
+  );
+}
+
+export function CheckIcon({ size = 16, color = '#34E5A0', strokeWidth = 2.4 }: IconProps) {
+  return (
+    <Svg {...base(size, color, strokeWidth)} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="M20 6 9 17l-5-5" />
+    </Svg>
+  );
+}
