@@ -3,6 +3,7 @@
 import { filterRecipes } from '../_shared/recipe-filter.ts';
 import { normalizeUnits } from '../_shared/unit-normalize.ts';
 import { sanitizeLlmRecipes } from '../_shared/llm-sanitize.ts';
+import { parseCraving, type Craving } from '../_shared/cravings.ts';
 import {
   DEFAULT_AI_PREFERENCES,
   remainingMacros,
@@ -26,6 +27,9 @@ export interface GenerateRequest {
   almost_mode?: boolean;
   /** Início do dia local do usuário (ISO), para somar o que já foi consumido hoje. */
   day_start?: string | null;
+  /** Modo sugestão: desejo pronto (ex.: "massa") ou texto livre (até 60 caracteres). */
+  craving_id?: string | null;
+  craving_text?: string | null;
 }
 
 export type SavedRecipe = Recipe & { id: string; meal_type: DbMealType; servings: number };
@@ -92,7 +96,9 @@ function err(status: number, code: ErrorCode, message: string): Response {
 
 export function validateGenerateRequest(
   body: unknown,
-): { ok: true; value: Required<GenerateRequest> } | { ok: false; error: string } {
+):
+  | { ok: true; value: Required<Omit<GenerateRequest, 'craving_id' | 'craving_text'>> & { craving: Craving | null } }
+  | { ok: false; error: string } {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     return { ok: false, error: 'corpo deve ser um objeto JSON' };
   }
@@ -110,7 +116,12 @@ export function validateGenerateRequest(
     }
     day_start = new Date(b.day_start).toISOString();
   }
-  return { ok: true, value: { meal_type: b.meal_type as DbMealType, almost_mode: b.almost_mode === true, day_start } };
+  const craving = parseCraving(b);
+  if (!craving.ok) return { ok: false, error: craving.error };
+  return {
+    ok: true,
+    value: { meal_type: b.meal_type as DbMealType, almost_mode: b.almost_mode === true, day_start, craving: craving.value },
+  };
 }
 
 const EMPTY_MACROS: PromptMacroTargets = {
@@ -141,7 +152,7 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
     }
     const parsedReq = validateGenerateRequest(body);
     if (!parsedReq.ok) return err(400, 'invalid_request', parsedReq.error);
-    const { meal_type: mealType, almost_mode: almostMode, day_start: dayStart } = parsedReq.value;
+    const { meal_type: mealType, almost_mode: almostMode, day_start: dayStart, craving } = parsedReq.value;
 
     let profile: ProfileData | null;
     let pantry: PantryRow[];
@@ -184,6 +195,7 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
       recentTitles,
       preferences: prefs,
       remaining,
+      craving,
     });
 
     let raw: unknown;

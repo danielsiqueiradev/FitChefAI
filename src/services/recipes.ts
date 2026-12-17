@@ -46,6 +46,9 @@ export interface GenerateRecipesParams {
   almost_mode?: boolean;
   /** Início do dia local (ISO), para a IA saber o que já foi consumido hoje. */
   day_start?: string;
+  /** Modo sugestão: desejo pronto (ex.: "massa") ou texto livre. */
+  craving_id?: string | null;
+  craving_text?: string | null;
 }
 
 export type GenerateRecipesResult =
@@ -75,7 +78,13 @@ export async function generateRecipes(
   params: GenerateRecipesParams,
 ): Promise<GenerateRecipesResult> {
   const { data, error } = await supabase.functions.invoke('fitchef-generate-recipes', {
-    body: { meal_type: params.meal_type, almost_mode: params.almost_mode ?? false, day_start: params.day_start ?? null },
+    body: {
+      meal_type: params.meal_type,
+      almost_mode: params.almost_mode ?? false,
+      day_start: params.day_start ?? null,
+      craving_id: params.craving_id ?? null,
+      craving_text: params.craving_text ?? null,
+    },
   });
   if (error) {
     return { ok: false, ...(await extractErrorCode(error)) };

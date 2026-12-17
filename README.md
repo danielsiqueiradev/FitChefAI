@@ -45,6 +45,12 @@ Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e 
 - **Despensa:** cada card mostra quantos ingredientes principais ainda estão na despensa hoje.
 - **Detalhe:** macros por porção, ingredientes com quantidade (o que falta aparece como "comprar"), modo de preparo e o botão **Fiz essa receita**.
 
+### Modo sugestão ("o que você quer comer?")
+- No painel **Gerar nova receita**, escolha um desejo: massa, assado, grelhado, sopa ou caldo, salada, bowl, sanduíche ou wrap, com ovos, panela única ou algo doce. Também dá para escrever o prato em **Outro…** (até 60 caracteres, ex.: "strogonoff").
+- Todas as receitas geradas passam a ser desse tipo, com o que está na despensa. Se faltar o ingrediente central (ex.: macarrão), a IA adapta (ex.: "macarrão" de abobrinha) e explica em cada receita como ela atende ao desejo.
+- Se nada der certo, o app sugere ligar o Modo Quase para a IA indicar o que comprar.
+- O texto livre é limpo no servidor (uma linha, sem aspas triplas) e vai para a IA como dado delimitado, sem poder mudar as regras.
+
 ### Modo "Faltou só um item"
 - Aceita receitas em que pelo menos 80% dos ingredientes, sem contar os básicos, estão em estoque.
 - Os itens que faltam aparecem em vermelho como **(faltando)**. Os básicos aparecem como **(básico)**.

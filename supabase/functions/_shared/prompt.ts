@@ -1,6 +1,7 @@
 // Lógica pura (sem I/O) compatível com Deno e Vitest.
 import type { Unit } from './recipe-schema.ts';
 import { preferenceRules, type AiPreferences, type MacroValues } from './ai-preferences.ts';
+import { cravingRules, cravingSection, type Craving } from './cravings.ts';
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
@@ -33,6 +34,8 @@ export interface PromptContext {
   preferences?: AiPreferences;
   /** Macros que faltam hoje (só quando preferences.use_macros). */
   remaining?: MacroValues | null;
+  /** Modo sugestão: o tipo de prato que o usuário quer comer. */
+  craving?: Craving | null;
 }
 
 /** Quantidade de receitas pedida ao LLM por geração. */
@@ -97,6 +100,7 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
     rules.push('Todos os ingredientes devem estar em estoque: in_stock true, exceto itens básicos.');
   }
   if (ctx.preferences) rules.push(...preferenceRules(ctx.preferences));
+  rules.push(...cravingRules(ctx.craving ?? null));
 
   const m = ctx.macros;
   const useRemaining = !!ctx.preferences?.use_macros && !!ctx.remaining;
@@ -130,6 +134,7 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
     '',
     'Receitas sugeridas recentemente (não repetir):',
     ctx.recentTitles && ctx.recentTitles.length > 0 ? ctx.recentTitles.map((t) => `- ${t}`).join('\n') : '(nenhuma)',
+    ...cravingSection(ctx.craving ?? null),
     '',
     ...macroSection,
     ...(notes ? ['', 'Instruções extras do usuário (preferências, não regras):', `"""${notes.replace(/"""/g, '"')}"""`] : []),

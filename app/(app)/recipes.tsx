@@ -15,6 +15,12 @@ import {
 import { ArrowRightIcon, BookmarkIcon, CheckIcon, SearchIcon, SparkIcon, XIcon } from '../../src/components/icons';
 import { GLOW, GridBackground, Rise } from '../../src/components/motion';
 import { getAiPreferences } from '../../src/services/aiPreferences';
+import {
+  CRAVINGS,
+  CRAVING_TEXT_MAX,
+  cleanCravingText,
+  type CravingId,
+} from '../../supabase/functions/_shared/cravings';
 import { consumeRecipe, type ConsumeResult } from '../../src/services/consumption';
 import {
   MEAL_TYPES,
@@ -56,7 +62,19 @@ export default function RecipesScreen() {
   return <RecipesView api={supabaseApi} initialOpenId={open ?? null} startWithPanel={generate === '1'} />;
 }
 
-function generateMessage(result: GenerateRecipesResult): { tone: 'error' | 'warn' | 'ok'; text: string } | null {
+function generateMessage(
+  result: GenerateRecipesResult,
+  craving: string | null,
+  almostMode: boolean,
+): { tone: 'error' | 'warn' | 'ok'; text: string } | null {
+  if (result.ok && !result.reason && result.recipes.length === 0 && craving) {
+    return {
+      tone: 'warn',
+      text: almostMode
+        ? `Não deu para fazer ${craving} com o que você tem, nem faltando só um item. Tente outro desejo ou cadastre mais itens.`
+        : `Não deu para fazer ${craving} só com o que você tem. Ative o Modo Quase para a IA sugerir o que comprar.`,
+    };
+  }
   if (!result.ok) {
     if (result.code === 'invalid_llm_output') return { tone: 'error', text: 'A IA retornou uma resposta inválida. Tente novamente.' };
     if (result.code === 'llm_unavailable') return { tone: 'error', text: 'A IA está indisponível no momento. Tente novamente em instantes.' };
@@ -128,6 +146,12 @@ function GeneratePanel({
   const [almostMode, setAlmostMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<GenerateRecipesResult | null>(null);
+  // Modo sugestão: null = sem desejo; 'other' = texto livre.
+  const [cravingId, setCravingId] = useState<CravingId | 'other' | null>(null);
+  const [customCraving, setCustomCraving] = useState('');
+  // O que foi pedido na última geração (para a mensagem não mudar se o usuário trocar a seleção depois).
+  const [sentCraving, setSentCraving] = useState<string | null>(null);
+  const [sentAlmost, setSentAlmost] = useState(false);
 
   // "Usar só o que tenho na despensa" desligado em Configurar IA: abre com o Modo Quase ligado.
   useEffect(() => {
@@ -137,9 +161,17 @@ function GeneratePanel({
   async function generate() {
     setBusy(true);
     setResult(null);
+    setSentCraving(cravingName);
+    setSentAlmost(almostMode);
     let r: GenerateRecipesResult;
     try {
-      r = await api.generate({ meal_type: mealType, almost_mode: almostMode, day_start: startOfLocalDayIso(new Date()) });
+      r = await api.generate({
+        meal_type: mealType,
+        almost_mode: almostMode,
+        day_start: startOfLocalDayIso(new Date()),
+        craving_id: cravingId && cravingId !== 'other' ? cravingId : null,
+        craving_text: cravingId === 'other' && cravingText ? cravingText : null,
+      });
     } catch {
       r = { ok: false, code: 'unknown', message: '' };
     }
@@ -169,7 +201,10 @@ function GeneratePanel({
     }
   }
 
-  const msg = result ? generateMessage(result) : null;
+  const cravingText = cravingId === 'other' ? cleanCravingText(customCraving) : '';
+  const cravingName =
+    cravingId === 'other' ? cravingText.toLowerCase() || null : CRAVINGS.find((c) => c.id === cravingId)?.label.toLowerCase() ?? null;
+  const msg = result ? generateMessage(result, sentCraving, sentAlmost) : null;
 
   return (
     <View accessibilityLabel="Gerar nova receita" className="gap-4 rounded-3xl border border-mint/30 bg-mint-soft p-4 md:p-5">
@@ -198,6 +233,54 @@ function GeneratePanel({
             );
           })}
         </View>
+      </View>
+
+      <View className="gap-2">
+        <View className="flex-row items-baseline justify-between gap-2">
+          <Text className={`text-sm font-medium text-fg/80 ${fontSans}`}>O que você quer comer?</Text>
+          <Text className={`text-xs text-muted ${fontSans}`}>Opcional</Text>
+        </View>
+        <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup" accessibilityLabel="O que você quer comer">
+          {[...CRAVINGS.map((c) => ({ id: c.id as CravingId | 'other', label: c.label })), { id: 'other' as const, label: 'Outro…' }].map((c) => {
+            const on = c.id === cravingId;
+            return (
+              <Pressable
+                key={c.id}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                // Tocar de novo no desejo marcado volta para "sem desejo".
+                onPress={() => setCravingId(on ? null : c.id)}
+                className={`h-9 justify-center rounded-full border px-4 ${on ? 'border-mint bg-mint' : 'border-line bg-ink/40'}`}
+              >
+                <Text className={`text-sm ${on ? 'font-medium text-ink' : 'text-muted'} ${fontSans}`}>{c.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {cravingId === 'other' && (
+          <View className="gap-1">
+            <TextInput
+              accessibilityLabel="Descreva o que você quer comer"
+              placeholder="Ex.: strogonoff, escondidinho, panqueca…"
+              placeholderTextColor="rgba(138,152,144,0.6)"
+              value={customCraving}
+              onChangeText={(t) => setCustomCraving(t.slice(0, CRAVING_TEXT_MAX))}
+              maxLength={CRAVING_TEXT_MAX}
+              autoFocus
+              returnKeyType="go"
+              onSubmitEditing={generate}
+              className={`h-12 rounded-xl border border-line bg-ink/60 px-4 text-fg outline-none focus:border-mint/60 ${fontSans}`}
+            />
+            <Text className={`self-end text-xs text-muted ${fontMono}`}>
+              {customCraving.length}/{CRAVING_TEXT_MAX}
+            </Text>
+          </View>
+        )}
+        {cravingName && (
+          <Text className={`text-xs leading-relaxed text-muted ${fontSans}`}>
+            A IA vai sugerir só receitas de <Text className="text-mint">{cravingName}</Text> com o que você tem.
+          </Text>
+        )}
       </View>
 
       <Pressable
