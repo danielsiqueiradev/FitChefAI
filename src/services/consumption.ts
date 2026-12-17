@@ -44,8 +44,12 @@ export function consumeErrorMessage(code: ConsumeErrorCode, item?: string): stri
   }
 }
 
-export async function consumeRecipe(recipeId: string): Promise<ConsumeResult> {
-  const { data, error } = await supabase.rpc('consume_recipe', { p_recipe_id: recipeId });
+/** Dá baixa no estoque. `servings`: porções feitas (rendimento dinâmico); ausente = rendimento original. */
+export async function consumeRecipe(recipeId: string, servings?: number): Promise<ConsumeResult> {
+  const { data, error } = await supabase.rpc('consume_recipe', {
+    p_recipe_id: recipeId,
+    p_servings: servings ?? null,
+  });
   if (error) {
     const raw = (error.message ?? '').trim();
     const code = (KNOWN as string[]).includes(raw) ? (raw as ConsumeErrorCode) : 'unknown';

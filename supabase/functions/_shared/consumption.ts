@@ -33,6 +33,8 @@ export function computeConsumption<P extends ConsumptionPantryItem>(
   pantry: P[],
   ingredients: ConsumptionIngredient[],
   now: string = new Date().toISOString(),
+  /** Rendimento dinâmico: porções escolhidas / porções da receita. Como no banco, arredonda em 2 casas. */
+  factor = 1,
 ): ConsumptionResult<P> {
   const needs = new Map<string, { unit: string; quantity: number; mixedUnits: boolean }>();
   for (const ing of ingredients) {
@@ -45,6 +47,7 @@ export function computeConsumption<P extends ConsumptionPantryItem>(
       cur.quantity += ing.quantity;
     }
   }
+  for (const need of needs.values()) need.quantity = Math.round(need.quantity * factor * 100) / 100;
 
   const byId = new Map<string, P>();
   for (const item of pantry) byId.set(item.id, item);

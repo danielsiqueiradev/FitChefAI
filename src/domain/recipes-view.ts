@@ -32,6 +32,9 @@ export interface SavedRecipe {
   is_favorite: boolean;
   cooked_at: string | null;
   created_at: string;
+  /** "Ficou bom?": 1 a 5 estrelas e comentário, depois de fazer a receita. */
+  rating?: number | null;
+  review?: string | null;
   /** Só nas receitas recém-geradas (não fica gravado). */
   priority_reason?: string;
   difficulty?: 'easy' | 'medium' | 'hard';
@@ -98,7 +101,7 @@ export type RecipeFilter = (typeof FILTERS)[number];
 /** Aplica o filtro selecionado e a busca (título ou ingrediente, sem acentos). */
 export function visibleRecipes(list: SavedRecipe[], filter: RecipeFilter, query: string): SavedRecipe[] {
   const q = normalize(query);
-  return list.filter((r) => {
+  const out = list.filter((r) => {
     const byFilter =
       filter === 'Todas'
         ? true
@@ -111,6 +114,14 @@ export function visibleRecipes(list: SavedRecipe[], filter: RecipeFilter, query:
     if (!q) return true;
     return normalize(r.title).includes(q) || r.ingredients.some((i) => normalize(i.name).includes(q));
   });
+  // Nas salvas, as mais bem avaliadas sobem; empate mantém a ordem original (mais recentes primeiro).
+  if (filter === 'Salvas') {
+    return out
+      .map((r, i) => ({ r, i }))
+      .sort((a, b) => (b.r.rating ?? 0) - (a.r.rating ?? 0) || a.i - b.i)
+      .map(({ r }) => r);
+  }
+  return out;
 }
 
 /**

@@ -71,9 +71,19 @@ describe('visibleRecipes', () => {
     expect(visibleRecipes(list, 'Todas', 'ovos').map((r) => r.id)).toEqual(['2']);
   });
 
-  it('sempre devolve um subconjunto da lista, na mesma ordem', () => {
+  it('nas salvas, as mais bem avaliadas sobem para o topo', () => {
+    const favs = [
+      base({ id: 'a', is_favorite: true, rating: 3 }),
+      base({ id: 'b', is_favorite: true }),
+      base({ id: 'c', is_favorite: true, rating: 5 }),
+      base({ id: 'd', is_favorite: true, rating: 3 }),
+    ];
+    expect(visibleRecipes(favs, 'Salvas', '').map((r) => r.id)).toEqual(['c', 'a', 'd', 'b']);
+  });
+
+  it('fora das salvas, sempre devolve um subconjunto da lista, na mesma ordem', () => {
     fc.assert(
-      fc.property(fc.constantFrom(...FILTERS), fc.string(), (f, q) => {
+      fc.property(fc.constantFrom(...FILTERS.filter((f) => f !== 'Salvas')), fc.string(), (f, q) => {
         const out = visibleRecipes(list, f, q);
         const idx = out.map((r) => list.indexOf(r));
         expect(idx.every((i) => i >= 0)).toBe(true);

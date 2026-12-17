@@ -110,7 +110,7 @@ export async function generateRecipes(
 }
 
 const HISTORY_COLUMNS =
-  'id, title, meal_type, generation_mode, prep_time_minutes, servings, ingredients_used, instructions, macros, is_favorite, cooked_at, created_at';
+  'id, title, meal_type, generation_mode, prep_time_minutes, servings, ingredients_used, instructions, macros, is_favorite, cooked_at, created_at, rating, review';
 
 type HistoryRow = {
   id: string;
@@ -125,6 +125,8 @@ type HistoryRow = {
   is_favorite: boolean | null;
   cooked_at: string | null;
   created_at: string;
+  rating?: number | null;
+  review?: string | null;
 };
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -157,6 +159,8 @@ export function toSavedRecipe(row: HistoryRow): SavedRecipe {
     is_favorite: row.is_favorite === true,
     cooked_at: row.cooked_at,
     created_at: row.created_at,
+    rating: row.rating ?? null,
+    review: row.review ?? null,
   };
 }
 
@@ -182,4 +186,13 @@ export async function activePantryIds(): Promise<Set<string>> {
   const { data, error } = await supabase.from('pantry_items').select('id').is('archived_at', null).gt('quantity', 0);
   if (error) throw new Error(error.message);
   return new Set((data ?? []).map((r: { id: string }) => r.id));
+}
+
+/** Salva a avaliação "Ficou bom?" (1 a 5 estrelas e comentário). A RLS só deixa avaliar as próprias. */
+export async function rateRecipe(id: string, stars: number, review: string | null): Promise<void> {
+  const { error } = await supabase
+    .from('generated_recipes')
+    .update({ rating: stars, review, rated_at: new Date().toISOString() })
+    .eq('id', id);
+  if (error) throw new Error(error.message);
 }

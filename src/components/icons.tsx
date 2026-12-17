@@ -205,3 +205,12 @@ export function CheckIcon({ size = 16, color = '#34E5A0', strokeWidth = 2.4 }: I
     </Svg>
   );
 }
+
+export function StarIcon({ size = 28, filled = false }: { size?: number; filled?: boolean }) {
+  const color = filled ? '#FFB84D' : '#8A9890';
+  return (
+    <Svg {...base(size, color, 1.8)} fill={filled ? color : 'none'} accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9Z" />
+    </Svg>
+  );
+}

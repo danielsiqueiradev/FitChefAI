@@ -13,7 +13,9 @@ import {
   type RecipeFilter,
   type SavedRecipe,
 } from '../../src/domain/recipes-view';
-import { ArrowRightIcon, BookmarkIcon, CheckIcon, PlusIcon, SearchIcon, SparkIcon, XIcon } from '../../src/components/icons';
+import { ArrowRightIcon, BookmarkIcon, CheckIcon, ChefHatIcon, PlusIcon, SearchIcon, SparkIcon, StarIcon, XIcon } from '../../src/components/icons';
+import { CookingMode } from '../../src/components/CookingMode';
+import { REVIEW_MAX, scaleFactor, scaleQuantity, servingOptions, validateRating } from '../../src/domain/cooking';
 import { GLOW, GridBackground, Rise } from '../../src/components/motion';
 import { getAiPreferences } from '../../src/services/aiPreferences';
 import { getHomeData } from '../../src/services/home';
@@ -39,6 +41,7 @@ import {
   activePantryIds,
   generateRecipes,
   listRecipes,
+  rateRecipe,
   setFavorite,
   type GenerateRecipesParams,
   type GenerateRecipesResult,
@@ -56,7 +59,8 @@ export interface RecipesApi {
   pantryIds(): Promise<Set<string>>;
   setFavorite(id: string, favorite: boolean): Promise<void>;
   generate(params: GenerateRecipesParams): Promise<GenerateRecipesResult>;
-  consume(id: string): Promise<ConsumeResult>;
+  consume(id: string, servings?: number): Promise<ConsumeResult>;
+  rate(id: string, stars: number, review: string | null): Promise<void>;
   startWithAlmostMode(): Promise<boolean>;
   /** Nomes dos itens da despensa que vencem em até 3 dias (modo Vence Logo). */
   nearExpiryNames(): Promise<string[]>;
@@ -70,6 +74,7 @@ const supabaseApi: RecipesApi = {
   setFavorite,
   generate: generateRecipes,
   consume: consumeRecipe,
+  rate: rateRecipe,
   startWithAlmostMode: () => getAiPreferences().then((p) => !p.only_pantry),
   async nearExpiryNames() {
     const r = await listActivePantry();
@@ -637,6 +642,15 @@ function RecipeCard({
               <Text className={`text-xs text-mint ${fontSans}`}>Feita</Text>
             </View>
           )}
+          {r.rating ? (
+            <View
+              accessibilityLabel={`Nota ${r.rating} de 5`}
+              className="flex-row items-center gap-1 rounded-lg border border-warn/40 bg-warn-soft px-2.5 py-1"
+            >
+              <StarIcon size={12} filled />
+              <Text className={`text-xs font-semibold text-warn ${fontMono}`}>{r.rating}</Text>
+            </View>
+          ) : null}
           {tags.map((t) => (
             <View key={t} className="rounded-lg border border-line px-2.5 py-1">
               <Text className={`text-xs text-fg/80 ${fontSans}`}>{t}</Text>
@@ -660,7 +674,99 @@ function RecipeCard({
   );
 }
 
-function CookButton({ r, api, onCooked }: { r: SavedRecipe; api: RecipesApi; onCooked: (cookedAt: string) => void }) {
+function RatingBox({ r, api, onRated }: { r: SavedRecipe; api: RecipesApi; onRated: (stars: number, review: string | null) => void }) {
+  const [stars, setStars] = useState(r.rating ?? 0);
+  const [review, setReview] = useState(r.review ?? '');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const saved = r.rating != null && stars === r.rating && (review.trim() || null) === (r.review ?? null);
+
+  async function save() {
+    const v = validateRating(stars, review);
+    if (!v.ok) {
+      setMsg({ ok: false, text: v.error });
+      return;
+    }
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api.rate(r.id, v.stars, v.review);
+      onRated(v.stars, v.review);
+      setMsg({ ok: true, text: v.stars >= 4 ? 'Avaliação salva. Ela sobe no topo das salvas.' : 'Avaliação salva.' });
+    } catch {
+      setMsg({ ok: false, text: 'Não foi possível salvar a avaliação. Tente de novo.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View className="gap-3 rounded-2xl border border-line bg-surface p-4">
+      <Text accessibilityRole="header" className={`font-semibold text-fg ${fontSans}`}>
+        Ficou bom?
+      </Text>
+      <View className="flex-row gap-1" accessibilityRole="radiogroup" accessibilityLabel="Nota de 1 a 5 estrelas">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <Pressable
+            key={n}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: stars === n }}
+            accessibilityLabel={`${n} ${n === 1 ? 'estrela' : 'estrelas'}`}
+            onPress={() => {
+              setStars(n);
+              setMsg(null);
+            }}
+            hitSlop={4}
+            className="h-11 w-11 items-center justify-center"
+          >
+            <StarIcon filled={n <= stars} />
+          </Pressable>
+        ))}
+      </View>
+      <TextInput
+        accessibilityLabel="Comentário sobre a receita"
+        placeholder="Ex.: coloquei mais 5 min na airfryer e ficou top"
+        placeholderTextColor="rgba(138,152,144,0.6)"
+        value={review}
+        onChangeText={(t) => {
+          setReview(t.slice(0, REVIEW_MAX));
+          setMsg(null);
+        }}
+        maxLength={REVIEW_MAX}
+        multiline
+        className={`min-h-[64px] rounded-xl border border-line bg-ink/60 px-4 py-3 text-sm text-fg outline-none focus:border-mint/60 ${fontSans}`}
+      />
+      <View className="flex-row items-center justify-between gap-3">
+        <Text className={`min-w-0 flex-1 text-xs ${msg ? (msg.ok ? 'text-mint' : 'text-danger') : 'text-muted'} ${fontSans}`}>
+          {msg ? msg.text : `${review.length}/${REVIEW_MAX}`}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy || stars === 0 || saved}
+          onPress={save}
+          className={`h-10 flex-row items-center gap-2 rounded-xl px-4 ${stars === 0 || saved ? 'border border-line' : 'bg-mint'}`}
+        >
+          {busy && <ActivityIndicator size="small" color={INK} />}
+          <Text className={`text-sm font-semibold ${stars === 0 || saved ? 'text-muted' : 'text-ink'} ${fontSans}`}>
+            {saved ? 'Salva' : 'Salvar avaliação'}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function CookButton({
+  r,
+  api,
+  servings,
+  onCooked,
+}: {
+  r: SavedRecipe;
+  api: RecipesApi;
+  servings: number;
+  onCooked: (cookedAt: string) => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ConsumeResult | null>(null);
 
@@ -700,7 +806,7 @@ function CookButton({ r, api, onCooked }: { r: SavedRecipe; api: RecipesApi; onC
 
   async function cook() {
     setBusy(true);
-    const res = await api.consume(r.id).catch(
+    const res = await api.consume(r.id, servings).catch(
       (): ConsumeResult => ({ ok: false, code: 'unknown', message: 'Não foi possível registrar a receita. Tente novamente.' }),
     );
     setBusy(false);
@@ -726,7 +832,9 @@ function CookButton({ r, api, onCooked }: { r: SavedRecipe; api: RecipesApi; onC
         style={GLOW}
       >
         {busy ? <ActivityIndicator color={INK} /> : <CheckIcon color={INK} />}
-        <Text className={`font-semibold text-ink ${fontSans}`}>{busy ? 'Registrando…' : 'Fiz essa receita'}</Text>
+        <Text className={`font-semibold text-ink ${fontSans}`}>
+          {busy ? 'Registrando…' : `Fiz essa receita (${servings} ${servings > 1 ? 'porções' : 'porção'})`}
+        </Text>
       </Pressable>
     </View>
   );
@@ -737,14 +845,22 @@ function Detail({
   api,
   onClose,
   onCooked,
+  onRated,
 }: {
   r: SavedRecipe;
   api: RecipesApi;
   onClose: () => void;
   onCooked: (cookedAt: string) => void;
+  onRated: (stars: number, review: string | null) => void;
 }) {
   const isMissing = (i: SavedRecipe['ingredients'][number]) => !i.in_stock && !i.is_staple;
-  const isMealPrep = r.generation_mode === 'mealprep' && (r.servings ?? 0) > 1;
+  const base = r.servings && r.servings > 0 ? r.servings : 1;
+  // Rendimento dinâmico: escolhe quantas porções fazer; as quantidades e a baixa acompanham.
+  const [servings, setServings] = useState(base);
+  const [cooking, setCooking] = useState(false);
+  const factor = scaleFactor(base, servings);
+  const isMealPrep = r.generation_mode === 'mealprep' && servings > 1;
+  const cookButton = <CookButton r={r} api={api} servings={servings} onCooked={onCooked} />;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View className="flex-1 items-center justify-center p-4" style={{ backgroundColor: 'rgba(7,11,9,0.75)' }}>
@@ -776,6 +892,32 @@ function Detail({
           <ScrollView contentContainerClassName="gap-6 p-5 md:p-6">
             <Macros r={r} large />
 
+            {!r.cooked_at && (
+              <View className="flex-row flex-wrap items-center justify-between gap-3">
+                <View className="gap-0.5">
+                  <Text className={`text-sm font-medium text-fg/80 ${fontSans}`}>{r.generation_mode === 'mealprep' ? 'Potes' : 'Rendimento'}</Text>
+                  <Text className={`text-xs text-muted ${fontSans}`}>As quantidades e a baixa no estoque acompanham.</Text>
+                </View>
+                <View className="flex-row gap-1 rounded-xl border border-line bg-ink/40 p-1" accessibilityRole="radiogroup" accessibilityLabel="Porções">
+                  {servingOptions(r.servings).map((n) => {
+                    const on = n === servings;
+                    return (
+                      <Pressable
+                        key={n}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: on }}
+                        accessibilityLabel={`${n} ${n > 1 ? 'porções' : 'porção'}`}
+                        onPress={() => setServings(n)}
+                        className={`h-9 min-w-[44px] items-center justify-center rounded-lg px-3 ${on ? 'bg-mint' : ''}`}
+                      >
+                        <Text className={`text-sm ${on ? 'font-semibold text-ink' : 'text-muted'} ${fontMono}`}>{n}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
             {r.priority_reason ? (
               <Text className={`text-sm italic leading-relaxed text-muted ${fontSans}`}>{r.priority_reason}</Text>
             ) : null}
@@ -795,10 +937,12 @@ function Detail({
                     {isMissing(i) ? <Text className="text-warn"> · comprar</Text> : i.is_staple ? <Text className="text-muted"> · básico</Text> : null}
                   </Text>
                   <View className="items-end">
-                    <Text className={`text-xs text-muted ${fontMono}`}>{ingredientAmount(i)}</Text>
+                    <Text className={`text-xs ${factor !== 1 ? 'text-fg' : 'text-muted'} ${fontMono}`}>
+                      {ingredientAmount({ quantity: scaleQuantity(i.quantity, factor), unit: i.unit })}
+                    </Text>
                     {isMealPrep && !i.is_staple && (
                       <Text className={`text-[10px] text-mint ${fontMono}`}>
-                        {ingredientAmount({ quantity: perPortion(i.quantity, r.servings), unit: i.unit })}/pote
+                        {ingredientAmount({ quantity: perPortion(i.quantity, base), unit: i.unit })}/pote
                       </Text>
                     )}
                   </View>
@@ -820,10 +964,27 @@ function Detail({
               ))}
             </View>
 
-            <CookButton r={r} api={api} onCooked={onCooked} />
+            {!r.cooked_at && r.instructions.length > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityHint="Abre o passo a passo em tela cheia, com timer e tela sempre acesa"
+                onPress={() => setCooking(true)}
+                className="h-12 flex-row items-center justify-center gap-2 rounded-2xl border border-mint/40 bg-mint-soft px-6"
+              >
+                <ChefHatIcon size={18} color={MINT} />
+                <Text className={`font-semibold text-mint ${fontSans}`}>Começar a preparar</Text>
+              </Pressable>
+            )}
+
+            {cookButton}
+
+            {r.cooked_at && <RatingBox r={r} api={api} onRated={onRated} />}
           </ScrollView>
         </View>
       </View>
+      {cooking && (
+        <CookingMode recipe={r} servings={servings} factor={factor} onClose={() => setCooking(false)} finishAction={cookButton} />
+      )}
     </Modal>
   );
 }
@@ -1013,7 +1174,15 @@ export function RecipesView({
         </Rise>
       </ScrollView>
 
-      {open && <Detail r={open} api={api} onClose={() => setOpenId(null)} onCooked={(at) => patch(open.id, { cooked_at: at })} />}
+      {open && (
+        <Detail
+          r={open}
+          api={api}
+          onClose={() => setOpenId(null)}
+          onCooked={(at) => patch(open.id, { cooked_at: at })}
+          onRated={(stars, review) => patch(open.id, { rating: stars, review })}
+        />
+      )}
     </View>
   );
 }

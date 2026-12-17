@@ -63,6 +63,11 @@ O modo fica gravado na receita (`generation_mode`) e vira etiqueta no card. A li
 - Se nada der certo, o app sugere ligar o Modo Quase para a IA indicar o que comprar.
 - O texto livre é limpo no servidor (uma linha, sem aspas triplas) e vai para a IA como dado delimitado, sem poder mudar as regras.
 
+### Na hora de cozinhar
+- **Rendimento dinâmico:** no detalhe da receita, escolha 1, 2 ou 4 porções (ou o rendimento original). As quantidades são recalculadas na hora, e o **Fiz essa receita** desconta do estoque a quantidade escalada. A função `consume_recipe(p_recipe_id, p_servings)` aplica o fator e arredonda em 2 casas, igual ao modelo `computeConsumption`.
+- **Modo Cozinha:** **Começar a preparar** abre um passo por tela, em tela cheia e com letras grandes. A primeira tela lista os ingredientes já escalados. Quando o passo cita um tempo ("asse por 25 minutos", "1 hora e 10 minutos", "de 3 a 4 min"), aparece um timer, e o celular vibra no fim. A tela não apaga enquanto o modo está aberto (`expo-keep-awake`).
+- **Ficou bom?:** depois de fazer a receita, dê de 1 a 5 estrelas e deixe um comentário de até 280 caracteres. A nota aparece no card, e no filtro **Salvas** as mais bem avaliadas sobem para o topo.
+
 ### Modo "Faltou só um item"
 - Aceita receitas em que pelo menos 80% dos ingredientes, sem contar os básicos, estão em estoque.
 - Os itens que faltam aparecem em vermelho como **(faltando)**. Os básicos aparecem como **(básico)**.
