@@ -123,6 +123,13 @@ O modo fica gravado na receita (`generation_mode`) e vira etiqueta no card. A li
 ### Resiliência da IA
 - Quando o Gemini responde 429 ou 5xx, a função tenta de novo após 1 s e após 3 s. Se continuar falhando, usa o modelo reserva.
 
+### Porções de verdade
+- A IA recebe a despensa em g/ml e deve usar apenas números inteiros.
+- Cada categoria tem uma faixa de porção: proteína de 120 a 200 g, carboidrato seco de 30 a 50 g, carboidrato cozido de 100 a 150 g, líquidos com no mínimo 50 ml e ovos em unidades inteiras.
+- Ingredientes que não são temperos têm no mínimo 5 g/ml.
+- O servidor descarta receitas com porções irreais, mesmo que a IA as devolva.
+- O padrão agora é 1 porção.
+
 ## Stack
 
 | Camada | Tecnologia |

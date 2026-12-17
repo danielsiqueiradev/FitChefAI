@@ -91,7 +91,7 @@ export const DEFAULT_AI_PREFERENCES: AiPreferences = {
   model_tier: 'balanced',
   diet_tags: [],
   max_prep_minutes: 30,
-  servings: 2,
+  servings: 1,
   creativity: 'balanced',
   only_pantry: true,
   use_macros: true,

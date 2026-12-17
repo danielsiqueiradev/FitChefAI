@@ -59,7 +59,7 @@ export interface GenerateRecipesParams {
 }
 
 export type GenerateRecipesResult =
-  | { ok: true; recipes: Recipe[]; reason?: 'empty_pantry' | 'no_expiring' }
+  | { ok: true; recipes: Recipe[]; reason?: 'empty_pantry' | 'no_expiring' | 'insufficient_portion_stock' }
   | { ok: false; code: RecipeErrorCode; message: string };
 
 const KNOWN_CODES: RecipeErrorCode[] = ['unauthorized', 'invalid_llm_output', 'llm_unavailable'];

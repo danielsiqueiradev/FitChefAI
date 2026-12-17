@@ -137,6 +137,9 @@ function generateMessage(
   if (result.ok && result.reason === 'no_expiring') {
     return { tone: 'warn', text: 'Nada vence nos próximos 3 dias. Cadastre a validade dos itens na Despensa para usar o Vence Logo.' };
   }
+  if (result.ok && result.reason === 'insufficient_portion_stock') {
+    return { tone: 'warn', text: 'Sua despensa não tem o suficiente de algum ingrediente para uma porção de verdade. Compre mais ou ative o Modo Quase para a IA sugerir o que falta.' };
+  }
   if (result.ok && !result.reason && result.recipes.length === 0 && mode !== 'normal') {
     const byMode: Record<GenerationModeId, string> = {
       normal: '',

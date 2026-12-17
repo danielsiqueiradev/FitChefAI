@@ -23,6 +23,7 @@ import {
   type MacroValues,
   type ModelTier,
 } from '../_shared/ai-preferences.ts';
+import { filterByPortion } from '../_shared/portion-rules.ts';
 import { parseRecipes } from '../_shared/recipe-schema.ts';
 import type { Recipe, Unit } from '../_shared/recipe-schema.ts';
 import { buildPrompt, isNearExpiryItem } from '../_shared/prompt.ts';
@@ -49,7 +50,7 @@ export type SavedRecipe = Recipe & { id: string; meal_type: DbMealType; servings
 
 export interface GenerateResponse {
   recipes: SavedRecipe[];
-  reason?: 'empty_pantry' | 'no_expiring';
+  reason?: 'empty_pantry' | 'no_expiring' | 'insufficient_portion_stock';
 }
 
 export type ErrorCode = 'unauthorized' | 'invalid_llm_output' | 'llm_unavailable' | 'invalid_request' | 'internal_error';
@@ -240,6 +241,7 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
       today,
       recentTitles,
       preferences: effective,
+      servings: effective.servings,
       // No Fecha Macro o alvo é o que o usuário digitou, não o que falta do dia.
       remaining: mode.id === 'macro' ? null : remaining,
       craving,
@@ -258,15 +260,20 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
     const parsed = parseRecipes(sanitizeLlmRecipes(raw));
     if (!parsed.ok) return err(502, 'invalid_llm_output', 'O LLM retornou JSON fora do schema de Recipe');
 
+    // Porcionamento antes de normalizeUnits: as quantidades ainda estão na Small_Unit que o LLM recebeu.
+    const portion = filterByPortion(parsed.value, effective.servings);
     const accepted = filterByMode(
       withinPrepTime(
-        withoutDietTerms(filterRecipes(normalizeUnits(parsed.value, pantry), { pantry, restrictions, almostMode }), effective.diet_tags),
+        withoutDietTerms(filterRecipes(normalizeUnits(portion.accepted, pantry), { pantry, restrictions, almostMode }), effective.diet_tags),
         effective.max_prep_minutes,
       ),
       mode,
       nearExpiryIds,
     );
-    if (accepted.length === 0) return json(200, { recipes: [] });
+    if (accepted.length === 0) {
+      if (portion.rejectedByPortion > 0) return json(200, { recipes: [], reason: 'insufficient_portion_stock' });
+      return json(200, { recipes: [] });
+    }
 
     let ids: string[];
     try {

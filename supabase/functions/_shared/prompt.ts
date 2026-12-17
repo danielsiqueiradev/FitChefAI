@@ -2,6 +2,7 @@
 import type { Unit } from './recipe-schema.ts';
 import { preferenceRules, type AiPreferences, type MacroValues } from './ai-preferences.ts';
 import { cravingRules, cravingSection, type Craving } from './cravings.ts';
+import { insufficientForPortion, portionRules } from './portion-rules.ts';
 import { modeRules, recipesPerMode, type GenerationMode } from './generation-modes.ts';
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
@@ -39,6 +40,8 @@ export interface PromptContext {
   craving?: Craving | null;
   /** Modo de geração (Marmita, Fecha Macro, 15 Minutos, Vence Logo). Ausente: normal. */
   mode?: GenerationMode;
+  /** Porções efetivas (padrão: preferences.servings, ou 1). */
+  servings?: number;
 }
 
 /** Quantidade de receitas pedida ao LLM por geração. */
@@ -63,11 +66,15 @@ export function isNearExpiryItem(expiresAt: string | null, today: Date): boolean
   return d - t <= NEAR_EXPIRY_DAYS;
 }
 
-function formatItem(i: PromptPantryItem): string {
-  return `- id: ${i.id} | ${i.name} | disponível: ${i.quantity} ${i.unit} | unidade obrigatória: "${i.unit}" | validade: ${i.expires_at ?? 'sem validade'}`;
+function formatItem(i: PromptPantryItem, insufficient: Set<string> = new Set()): string {
+  const base = `- id: ${i.id} | ${i.name} | disponível: ${i.quantity} ${i.unit} | unidade obrigatória: "${i.unit}" | validade: ${i.expires_at ?? 'sem validade'}`;
+  return insufficient.has(i.id) ? `${base} | insuficiente para ingrediente principal` : base;
 }
 
 export function buildPrompt(ctx: PromptContext): { system: string; user: string } {
+  const servings = ctx.servings ?? ctx.preferences?.servings ?? 1;
+  const insufficient = insufficientForPortion(ctx.pantry, servings);
+  const fmt = (i: PromptPantryItem) => formatItem(i, insufficient);
   const nearExpiry = ctx.pantry.filter((i) => isNearExpiryItem(i.expires_at, ctx.today));
 
   const rules: string[] = [
@@ -79,6 +86,7 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
     'Não repita nem faça variações próximas das receitas listadas em "Receitas sugeridas recentemente".',
     'Preencha "macros" (kcal, protein_g, carbs_g, fat_g) de cada receita.',
     'Nunca use ingredientes que correspondam às restrições do usuário.',
+    ...portionRules(),
   ];
   if (String(ctx.mealType).toLowerCase() === 'sobremesa') {
     rules.push(
@@ -129,10 +137,10 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
     `Modo "faltou só um item": ${ctx.almostMode ? 'ativado (80%)' : 'desativado'}`,
     '',
     'Itens da despensa:',
-    ctx.pantry.length > 0 ? ctx.pantry.map(formatItem).join('\n') : '(vazia)',
+    ctx.pantry.length > 0 ? ctx.pantry.map(fmt).join('\n') : '(vazia)',
     '',
     'Itens próximos do vencimento (priorizar):',
-    nearExpiry.length > 0 ? nearExpiry.map(formatItem).join('\n') : '(nenhum)',
+    nearExpiry.length > 0 ? nearExpiry.map(fmt).join('\n') : '(nenhum)',
     '',
     `Restrições: ${ctx.restrictions.length > 0 ? ctx.restrictions.join(', ') : '(nenhuma)'}`,
     '',
