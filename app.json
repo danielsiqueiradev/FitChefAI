@@ -17,7 +17,12 @@
         "backgroundColor": "#34E5A0"
       },
       "softwareKeyboardLayoutMode": "resize",
-      "permissions": []
+      "permissions": ["CAMERA"]
+    },
+    "ios": {
+      "infoPlist": {
+        "NSCameraUsageDescription": "Usamos a câmera para ler o QR Code da nota fiscal."
+      }
     },
     "web": {
       "bundler": "metro",

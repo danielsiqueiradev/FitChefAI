@@ -424,6 +424,15 @@ export function PantryView({ api, startWithForm = false, today = new Date() }: {
               <Text className={`font-medium text-fg ${fontSans}`}>Lista de compras</Text>
             </Pressable>
             <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="Importar nota fiscal do Rio de Janeiro"
+              onPress={() => router.navigate('/import-nfce')}
+              className="h-12 flex-row items-center justify-center gap-2 rounded-2xl border border-line px-4 hover:border-mint/40"
+            >
+              <BookIcon size={18} color={MINT} />
+              <Text className={`font-medium text-fg ${fontSans}`}>Importar nota (RJ)</Text>
+            </Pressable>
+            <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: form === 'new' }}
               onPress={() => setForm((f) => (f === 'new' ? null : 'new'))}

@@ -2,7 +2,7 @@
 
 import type { GenerationModeId } from '../../supabase/functions/_shared/generation-modes';
 
-export type NoticeSource = 'generate' | 'substitute' | 'consume' | 'shopping' | 'rating';
+export type NoticeSource = 'generate' | 'substitute' | 'consume' | 'shopping' | 'rating' | 'nfce';
 
 export type NoticeAction =
   | { kind: 'navigate'; label: string; href: string; params?: Record<string, string> }
@@ -85,6 +85,7 @@ const GENERIC: Record<NoticeSource, { title: string; body: string }> = {
   consume: { title: 'Não foi possível registrar o preparo', body: 'Algo deu errado ao dar baixa nos ingredientes. Tente novamente.' },
   shopping: { title: 'Não foi possível atualizar a lista', body: 'Algo deu errado ao atualizar a lista de compras. Tente novamente.' },
   rating: { title: 'Não foi possível salvar a avaliação', body: 'Algo deu errado ao salvar sua avaliação. Tente novamente.' },
+  nfce: { title: 'Não foi possível importar a nota', body: 'Algo deu errado ao importar a nota fiscal. Tente novamente.' },
 };
 
 export function noticeFor(source: NoticeSource, code: string, ctx: NoticeContext = {}, now: Date = new Date()): Notice {
@@ -157,6 +158,14 @@ export function noticeFor(source: NoticeSource, code: string, ctx: NoticeContext
       };
     case 'no_recipes':
       return noRecipes(ctx);
+    case 'invalid_qr':
+      return { tone: 'warn', title: 'QR inválido', body: 'Esse QR Code não parece ser de uma nota fiscal (NFC-e). Aponte a câmera para o QR Code da nota.', action: RETRY };
+    case 'other_state':
+      return { tone: 'warn', title: 'Só Rio de Janeiro por enquanto', body: 'Por enquanto só importamos notas fiscais emitidas no Rio de Janeiro. Você ainda pode adicionar os itens à mão.', action: OPEN_PANTRY };
+    case 'sefaz_unavailable':
+      return { tone: 'error', title: 'Sefaz indisponível', body: 'O site da Sefaz não respondeu agora. Tente novamente em instantes.', action: RETRY };
+    case 'no_items':
+      return { tone: 'warn', title: 'Não deu para ler os itens', body: 'Não conseguimos ler os itens dessa nota. Tente de novo ou adicione os itens à mão.', action: RETRY };
     case 'no_candidates':
       return { tone: 'warn', title: 'Nada para trocar', body: 'Não há itens na despensa que sirvam de substituto para este ingrediente.', action: OPEN_PANTRY };
     default: {

@@ -287,6 +287,17 @@ Para controlar o custo, cada usuário tem um limite de uso da IA:
 
 Um único diálogo mostra o aviso do limite diário da IA (com a informação de quando ele volta) e os outros erros tratados, sempre com uma ação clara: tentar de novo, entrar novamente, abrir despensa, ativar Modo Quase ou ver salvas. Mensagens de sucesso e validação de campos continuam inline.
 
+## Importar nota fiscal (NFC-e do RJ)
+
+Na despensa, o botão de importar nota abre a câmera para ler o QR code do cupom fiscal (NFC-e).
+
+- Por enquanto só há suporte ao Rio de Janeiro (UF 33). QR codes de outros estados são recusados.
+- O servidor (Edge Function `import-nfce`) valida o QR code e busca a nota apenas no domínio da Sefaz RJ. Qualquer outro endereço é rejeitado.
+- Antes de salvar na despensa, você revisa e edita os itens encontrados na nota.
+- Importar a mesma nota de novo é detectado e sinalizado.
+- O layout da página do cupom pode mudar. Se a Sefaz RJ alterar o HTML, a leitura dos itens pode falhar até o parser ser atualizado.
+- A câmera é um recurso nativo (Android/iOS). Na versão web a tela não oferece leitura.
+
 ## Testes
 
 ```bash

@@ -10,6 +10,7 @@ const TITLES: Record<string, string> = {
   'ai-settings': 'Configurar IA',
   shopping: 'Lista de compras',
   'admin-ai': 'Chave da IA',
+  'import-nfce': 'Importar nota',
 };
 
 /** Área logada: barra superior (Voltar / Início) em todas as telas e menu inferior fixo. */
