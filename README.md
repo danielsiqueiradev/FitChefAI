@@ -45,6 +45,18 @@ Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e 
 - **Despensa:** cada card mostra quantos ingredientes principais ainda estão na despensa hoje.
 - **Detalhe:** macros por porção, ingredientes com quantidade (o que falta aparece como "comprar"), modo de preparo e o botão **Fiz essa receita**.
 
+### Modos de geração
+No painel **Gerar nova receita**, escolha o **Modo**. Cada modo tem regras no prompt e também um filtro no servidor, que descarta receitas fora da regra:
+
+| Modo | O que faz | O que o servidor garante |
+|---|---|---|
+| **Marmita da semana** | Plano de batch cooking para 2 a 7 potes, cozinhando tudo de uma vez. O detalhe mostra a quantidade total e a quantidade por pote | Preparo de até 60 min; porções = número de potes; macros por pote |
+| **Fecha macro** | Você digita quanto falta (ou toca em **Usar o que falta hoje**) e a IA monta 1 porção para cravar os números | Cada macro informado fica a no máximo ±5 g ou ±15% do alvo (kcal: ±50) |
+| **15 minutos** | Para quem chegou cansado: uma panela, airfryer ou micro-ondas | Preparo de até 15 min e até 4 ingredientes principais |
+| **Vence logo** | Usa os itens que vencem em até 3 dias. Na Despensa, o atalho **Usar antes que estrague** gera com um toque | Cada receita usa pelo menos um desses itens |
+
+O modo fica gravado na receita (`generation_mode`) e vira etiqueta no card. A lista tem o filtro **Marmita**.
+
 ### Modo sugestão ("o que você quer comer?")
 - No painel **Gerar nova receita**, escolha um desejo: massa, assado, grelhado, sopa ou caldo, salada, bowl, sanduíche ou wrap, com ovos, panela única ou algo doce. Também dá para escrever o prato em **Outro…** (até 60 caracteres, ex.: "strogonoff").
 - Todas as receitas geradas passam a ser desse tipo, com o que está na despensa. Se faltar o ingrediente central (ex.: macarrão), a IA adapta (ex.: "macarrão" de abobrinha) e explica em cada receita como ela atende ao desejo.

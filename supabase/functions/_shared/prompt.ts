@@ -2,6 +2,7 @@
 import type { Unit } from './recipe-schema.ts';
 import { preferenceRules, type AiPreferences, type MacroValues } from './ai-preferences.ts';
 import { cravingRules, cravingSection, type Craving } from './cravings.ts';
+import { modeRules, recipesPerMode, type GenerationMode } from './generation-modes.ts';
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
@@ -36,6 +37,8 @@ export interface PromptContext {
   remaining?: MacroValues | null;
   /** Modo sugestão: o tipo de prato que o usuário quer comer. */
   craving?: Craving | null;
+  /** Modo de geração (Marmita, Fecha Macro, 15 Minutos, Vence Logo). Ausente: normal. */
+  mode?: GenerationMode;
 }
 
 /** Quantidade de receitas pedida ao LLM por geração. */
@@ -72,7 +75,7 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
     'Use apenas ingredientes da despensa informada, mais os itens básicos: água, sal, pimenta e azeite/óleo.',
     'Em cada ingrediente da despensa, use o "pantry_item_id" exato da lista e quantidade menor ou igual à disponível.',
     'UNIDADES: em ingredientes da despensa, "unit" deve ser exatamente a "unidade obrigatória" do item. Use frações quando precisar (ex.: 0.2 kg de arroz, 0.15 kg de cebola). Nunca troque kg por xícara, colher ou un. A única troca aceita é g no lugar de kg, ou ml no lugar de l.',
-    `Gere ${RECIPES_PER_REQUEST} receitas bem diferentes entre si (técnica, sabor e combinação de ingredientes), adequadas ao tipo de refeição pedido.`,
+    `Gere ${recipesPerMode(ctx.mode ?? { id: 'normal' }, RECIPES_PER_REQUEST)} receitas bem diferentes entre si (técnica, sabor e combinação de ingredientes), adequadas ao tipo de refeição pedido.`,
     'Não repita nem faça variações próximas das receitas listadas em "Receitas sugeridas recentemente".',
     'Preencha "macros" (kcal, protein_g, carbs_g, fat_g) de cada receita.',
     'Nunca use ingredientes que correspondam às restrições do usuário.',
@@ -101,6 +104,7 @@ export function buildPrompt(ctx: PromptContext): { system: string; user: string 
   }
   if (ctx.preferences) rules.push(...preferenceRules(ctx.preferences));
   rules.push(...cravingRules(ctx.craving ?? null));
+  rules.push(...modeRules(ctx.mode ?? { id: 'normal' }, nearExpiry.map((i) => i.name)));
 
   const m = ctx.macros;
   const useRemaining = !!ctx.preferences?.use_macros && !!ctx.remaining;

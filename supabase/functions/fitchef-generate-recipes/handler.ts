@@ -5,6 +5,15 @@ import { normalizeUnits } from '../_shared/unit-normalize.ts';
 import { sanitizeLlmRecipes } from '../_shared/llm-sanitize.ts';
 import { parseCraving, type Craving } from '../_shared/cravings.ts';
 import {
+  filterByMode,
+  maxPrepForMode,
+  parseGenerationMode,
+  servingsForMode,
+  type GenerationMode,
+  type GenerationModeId,
+  type MacroTarget,
+} from '../_shared/generation-modes.ts';
+import {
   DEFAULT_AI_PREFERENCES,
   remainingMacros,
   validateAiPreferences,
@@ -16,7 +25,7 @@ import {
 } from '../_shared/ai-preferences.ts';
 import { parseRecipes } from '../_shared/recipe-schema.ts';
 import type { Recipe, Unit } from '../_shared/recipe-schema.ts';
-import { buildPrompt } from '../_shared/prompt.ts';
+import { buildPrompt, isNearExpiryItem } from '../_shared/prompt.ts';
 import type { PromptMacroTargets, PromptPantryItem } from '../_shared/prompt.ts';
 
 export const MEAL_TYPES = ['café da manhã', 'almoço', 'lanche', 'jantar', 'pré-treino', 'pós-treino', 'sobremesa'] as const;
@@ -30,13 +39,17 @@ export interface GenerateRequest {
   /** Modo sugestão: desejo pronto (ex.: "massa") ou texto livre (até 60 caracteres). */
   craving_id?: string | null;
   craving_text?: string | null;
+  /** Modo de geração: normal, mealprep, macro, quick ou expiring. */
+  mode?: GenerationModeId;
+  mealprep_days?: number;
+  macro_target?: Partial<MacroTarget>;
 }
 
-export type SavedRecipe = Recipe & { id: string; meal_type: DbMealType; servings: number };
+export type SavedRecipe = Recipe & { id: string; meal_type: DbMealType; servings: number; generation_mode: GenerationModeId };
 
 export interface GenerateResponse {
   recipes: SavedRecipe[];
-  reason?: 'empty_pantry';
+  reason?: 'empty_pantry' | 'no_expiring';
 }
 
 export type ErrorCode = 'unauthorized' | 'invalid_llm_output' | 'llm_unavailable' | 'invalid_request' | 'internal_error';
@@ -67,7 +80,14 @@ export interface HandlerDeps {
   /** Chama o LLM e devolve o valor bruto de `recipes`. Lança erro com `code`. */
   callLlm(prompt: { system: string; user: string }, tier: ModelTier): Promise<unknown>;
   /** Grava as Recipes e devolve os ids, na mesma ordem. */
-  saveRecipes(req: Request, userId: string, mealType: DbMealType, recipes: Recipe[], servings: number): Promise<string[]>;
+  saveRecipes(
+    req: Request,
+    userId: string,
+    mealType: DbMealType,
+    recipes: Recipe[],
+    servings: number,
+    mode: GenerationModeId,
+  ): Promise<string[]>;
   /** Títulos das receitas geradas recentemente, para o LLM não repetir. Opcional. */
   loadRecentTitles?(req: Request, userId: string): Promise<string[]>;
   /** Preferências da tela "Configurar IA" (linha bruta do banco, validada aqui). Opcional. */
@@ -97,7 +117,13 @@ function err(status: number, code: ErrorCode, message: string): Response {
 export function validateGenerateRequest(
   body: unknown,
 ):
-  | { ok: true; value: Required<Omit<GenerateRequest, 'craving_id' | 'craving_text'>> & { craving: Craving | null } }
+  | {
+      ok: true;
+      value: Required<Pick<GenerateRequest, 'meal_type' | 'almost_mode' | 'day_start'>> & {
+        craving: Craving | null;
+        mode: GenerationMode;
+      };
+    }
   | { ok: false; error: string } {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     return { ok: false, error: 'corpo deve ser um objeto JSON' };
@@ -118,9 +144,17 @@ export function validateGenerateRequest(
   }
   const craving = parseCraving(b);
   if (!craving.ok) return { ok: false, error: craving.error };
+  const mode = parseGenerationMode(b);
+  if (!mode.ok) return { ok: false, error: mode.error };
   return {
     ok: true,
-    value: { meal_type: b.meal_type as DbMealType, almost_mode: b.almost_mode === true, day_start, craving: craving.value },
+    value: {
+      meal_type: b.meal_type as DbMealType,
+      almost_mode: b.almost_mode === true,
+      day_start,
+      craving: craving.value,
+      mode: mode.value,
+    },
   };
 }
 
@@ -152,7 +186,7 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
     }
     const parsedReq = validateGenerateRequest(body);
     if (!parsedReq.ok) return err(400, 'invalid_request', parsedReq.error);
-    const { meal_type: mealType, almost_mode: almostMode, day_start: dayStart, craving } = parsedReq.value;
+    const { meal_type: mealType, almost_mode: almostMode, day_start: dayStart, craving, mode } = parsedReq.value;
 
     let profile: ProfileData | null;
     let pantry: PantryRow[];
@@ -164,6 +198,11 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
     }
 
     if (pantry.length === 0) return json(200, { recipes: [], reason: 'empty_pantry' });
+
+    const today = deps.now();
+    const nearExpiryIds = new Set(pantry.filter((p) => isNearExpiryItem(p.expires_at, today)).map((p) => p.id));
+    // Vence Logo sem nada vencendo: avisa sem gastar uma chamada à IA.
+    if (mode.id === 'expiring' && nearExpiryIds.size === 0) return json(200, { recipes: [], reason: 'no_expiring' });
 
     const restrictions = profile?.restrictions ?? [];
     // Histórico, preferências e consumo do dia são opcionais: falhar ao ler não impede a geração.
@@ -184,6 +223,12 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
         );
       }
     }
+    // O modo ajusta porções e tempo máximo; o resto vem das preferências do usuário.
+    const effective: AiPreferences = {
+      ...prefs,
+      servings: servingsForMode(mode, prefs.servings),
+      max_prep_minutes: maxPrepForMode(mode, prefs.max_prep_minutes),
+    };
     const promptPantry: PromptPantryItem[] = pantry.map((p) => ({ ...p }));
     const prompt = buildPrompt({
       pantry: promptPantry,
@@ -191,11 +236,13 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
       macros,
       mealType,
       almostMode,
-      today: deps.now(),
+      today,
       recentTitles,
-      preferences: prefs,
-      remaining,
+      preferences: effective,
+      // No Fecha Macro o alvo é o que o usuário digitou, não o que falta do dia.
+      remaining: mode.id === 'macro' ? null : remaining,
       craving,
+      mode,
     });
 
     let raw: unknown;
@@ -210,22 +257,32 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
     const parsed = parseRecipes(sanitizeLlmRecipes(raw));
     if (!parsed.ok) return err(502, 'invalid_llm_output', 'O LLM retornou JSON fora do schema de Recipe');
 
-    const accepted = withinPrepTime(
-      withoutDietTerms(filterRecipes(normalizeUnits(parsed.value, pantry), { pantry, restrictions, almostMode }), prefs.diet_tags),
-      prefs.max_prep_minutes,
+    const accepted = filterByMode(
+      withinPrepTime(
+        withoutDietTerms(filterRecipes(normalizeUnits(parsed.value, pantry), { pantry, restrictions, almostMode }), effective.diet_tags),
+        effective.max_prep_minutes,
+      ),
+      mode,
+      nearExpiryIds,
     );
     if (accepted.length === 0) return json(200, { recipes: [] });
 
     let ids: string[];
     try {
-      ids = await deps.saveRecipes(req, user.id, mealType, accepted, prefs.servings);
+      ids = await deps.saveRecipes(req, user.id, mealType, accepted, effective.servings, mode.id);
     } catch (e) {
       return err(500, 'internal_error', `Falha ao salvar receitas: ${(e as Error).message}`);
     }
     if (ids.length !== accepted.length) return err(500, 'internal_error', 'Falha ao salvar receitas');
 
     return json(200, {
-      recipes: accepted.map((r, i) => ({ ...r, id: ids[i], meal_type: mealType, servings: prefs.servings })),
+      recipes: accepted.map((r, i) => ({
+        ...r,
+        id: ids[i],
+        meal_type: mealType,
+        servings: effective.servings,
+        generation_mode: mode.id,
+      })),
     });
   };
 }

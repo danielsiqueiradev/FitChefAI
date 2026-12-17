@@ -6,15 +6,27 @@ import {
   FILTERS,
   ingredientAmount,
   pantryMatch,
+  perPortion,
   recipeMeta,
   recipeTags,
   visibleRecipes,
   type RecipeFilter,
   type SavedRecipe,
 } from '../../src/domain/recipes-view';
-import { ArrowRightIcon, BookmarkIcon, CheckIcon, SearchIcon, SparkIcon, XIcon } from '../../src/components/icons';
+import { ArrowRightIcon, BookmarkIcon, CheckIcon, PlusIcon, SearchIcon, SparkIcon, XIcon } from '../../src/components/icons';
 import { GLOW, GridBackground, Rise } from '../../src/components/motion';
 import { getAiPreferences } from '../../src/services/aiPreferences';
+import { getHomeData } from '../../src/services/home';
+import { listActivePantry } from '../../src/services/pantry';
+import { isNearExpiry } from '../../src/domain';
+import { remaining as remainingOf } from '../../src/domain/home';
+import { parseQuantity } from '../../src/domain/pantry-view';
+import {
+  GENERATION_MODES,
+  MEALPREP_MAX_DAYS,
+  MEALPREP_MIN_DAYS,
+  type GenerationModeId,
+} from '../../supabase/functions/_shared/generation-modes';
 import {
   CRAVINGS,
   CRAVING_TEXT_MAX,
@@ -46,6 +58,10 @@ export interface RecipesApi {
   generate(params: GenerateRecipesParams): Promise<GenerateRecipesResult>;
   consume(id: string): Promise<ConsumeResult>;
   startWithAlmostMode(): Promise<boolean>;
+  /** Nomes dos itens da despensa que vencem em até 3 dias (modo Vence Logo). */
+  nearExpiryNames(): Promise<string[]>;
+  /** O que falta das metas de hoje (botão "Usar o que falta hoje" do Fecha Macro). */
+  remainingToday(): Promise<{ kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null>;
 }
 
 const supabaseApi: RecipesApi = {
@@ -55,18 +71,61 @@ const supabaseApi: RecipesApi = {
   generate: generateRecipes,
   consume: consumeRecipe,
   startWithAlmostMode: () => getAiPreferences().then((p) => !p.only_pantry),
+  async nearExpiryNames() {
+    const r = await listActivePantry();
+    if (!r.ok) return [];
+    const today = new Date();
+    return r.value.filter((i) => isNearExpiry(i.expires_at, today)).map((i) => i.name);
+  },
+  async remainingToday() {
+    const d = await getHomeData();
+    const p = d.profile;
+    if (!p || p.daily_kcal_target <= 0) return null;
+    const c = d.consumedToday;
+    return {
+      kcal: remainingOf(c.kcal, p.daily_kcal_target),
+      protein_g: remainingOf(c.protein_g, p.protein_target_g),
+      carbs_g: remainingOf(c.carbs_g, p.carbs_target_g),
+      fat_g: remainingOf(c.fat_g, p.fat_target_g),
+    };
+  },
 };
 
+const MODE_IDS = GENERATION_MODES.map((m) => m.id) as string[];
+
 export default function RecipesScreen() {
-  const { open, generate } = useLocalSearchParams<{ open?: string; generate?: string }>();
-  return <RecipesView api={supabaseApi} initialOpenId={open ?? null} startWithPanel={generate === '1'} />;
+  const { open, generate, mode, auto } = useLocalSearchParams<{ open?: string; generate?: string; mode?: string; auto?: string }>();
+  const initialMode = mode && MODE_IDS.includes(mode) ? (mode as GenerationModeId) : 'normal';
+  return (
+    <RecipesView
+      api={supabaseApi}
+      initialOpenId={open ?? null}
+      startWithPanel={generate === '1' || initialMode !== 'normal'}
+      initialMode={initialMode}
+      autoGenerate={auto === '1'}
+    />
+  );
 }
 
 function generateMessage(
   result: GenerateRecipesResult,
   craving: string | null,
   almostMode: boolean,
+  mode: GenerationModeId = 'normal',
 ): { tone: 'error' | 'warn' | 'ok'; text: string } | null {
+  if (result.ok && result.reason === 'no_expiring') {
+    return { tone: 'warn', text: 'Nada vence nos próximos 3 dias. Cadastre a validade dos itens na Despensa para usar o Vence Logo.' };
+  }
+  if (result.ok && !result.reason && result.recipes.length === 0 && mode !== 'normal') {
+    const byMode: Record<GenerationModeId, string> = {
+      normal: '',
+      mealprep: 'A IA não conseguiu montar marmitas que fiquem prontas em até 1 hora com o que você tem. Tente menos potes ou ative o Modo Quase.',
+      macro: 'Nenhuma receita chegou perto o bastante desses números com o que você tem. Ajuste os valores ou ative o Modo Quase.',
+      quick: 'Não deu para fazer algo em 15 minutos com até 4 ingredientes. Tente outra refeição ou ative o Modo Quase.',
+      expiring: 'A IA não conseguiu usar os itens que vencem logo nas suas restrições. Tente ativar o Modo Quase.',
+    };
+    return { tone: 'warn', text: byMode[mode] };
+  }
   if (result.ok && !result.reason && result.recipes.length === 0 && craving) {
     return {
       tone: 'warn',
@@ -130,22 +189,64 @@ function Toggle({ value }: { value: boolean }) {
   );
 }
 
+/** O desejo ("o que você quer comer") não combina com Fecha Macro e Vence Logo, que já definem o objetivo. */
+const cravingAllowed = (m: GenerationModeId) => m === 'normal' || m === 'quick' || m === 'mealprep';
+
 function GeneratePanel({
   api,
   sm,
   onGenerated,
   onClose,
+  initialMode = 'normal',
+  autoStart = false,
 }: {
   api: RecipesApi;
   sm: boolean;
   onGenerated: (recipes: SavedRecipe[]) => void;
   onClose: () => void;
+  initialMode?: GenerationModeId;
+  autoStart?: boolean;
 }) {
   const router = useRouter();
   const [mealType, setMealType] = useState<MealType>('almoço');
   const [almostMode, setAlmostMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<GenerateRecipesResult | null>(null);
+  const [mode, setMode] = useState<GenerationModeId>(initialMode);
+  const [days, setDays] = useState(5);
+  const [macroText, setMacroText] = useState({ protein_g: '', carbs_g: '', fat_g: '', kcal: '' });
+  const [expiring, setExpiring] = useState<string[] | null>(null);
+  const [fillingMacros, setFillingMacros] = useState(false);
+  const [sentMode, setSentMode] = useState<GenerationModeId>('normal');
+
+  useEffect(() => {
+    api.nearExpiryNames().then(setExpiring).catch(() => setExpiring([]));
+  }, [api]);
+
+  const macroTarget = {
+    protein_g: macroText.protein_g.trim() ? parseQuantity(macroText.protein_g) : null,
+    carbs_g: macroText.carbs_g.trim() ? parseQuantity(macroText.carbs_g) : null,
+    fat_g: macroText.fat_g.trim() ? parseQuantity(macroText.fat_g) : null,
+    kcal: macroText.kcal.trim() ? parseQuantity(macroText.kcal) : null,
+  };
+  const macroValues = Object.values(macroTarget).filter((v): v is number => v !== null);
+  const macroInvalid = macroValues.some((v) => !Number.isFinite(v) || v < 0);
+  const macroReady = !macroInvalid && macroValues.some((v) => v > 0);
+  const canGenerate =
+    !busy && (mode !== 'macro' || macroReady) && (mode !== 'expiring' || (expiring !== null && expiring.length > 0));
+
+  async function fillRemaining() {
+    setFillingMacros(true);
+    const r = await api.remainingToday().catch(() => null);
+    setFillingMacros(false);
+    if (!r) return;
+    setMacroText({
+      protein_g: r.protein_g ? String(r.protein_g) : '',
+      carbs_g: r.carbs_g ? String(r.carbs_g) : '',
+      fat_g: r.fat_g ? String(r.fat_g) : '',
+      kcal: r.kcal ? String(r.kcal) : '',
+    });
+  }
   // Modo sugestão: null = sem desejo; 'other' = texto livre.
   const [cravingId, setCravingId] = useState<CravingId | 'other' | null>(null);
   const [customCraving, setCustomCraving] = useState('');
@@ -159,18 +260,24 @@ function GeneratePanel({
   }, [api]);
 
   async function generate() {
+    if (!canGenerate) return;
     setBusy(true);
     setResult(null);
-    setSentCraving(cravingName);
+    const useCraving = cravingAllowed(mode);
+    setSentCraving(useCraving ? cravingName : null);
     setSentAlmost(almostMode);
+    setSentMode(mode);
     let r: GenerateRecipesResult;
     try {
       r = await api.generate({
         meal_type: mealType,
         almost_mode: almostMode,
         day_start: startOfLocalDayIso(new Date()),
-        craving_id: cravingId && cravingId !== 'other' ? cravingId : null,
-        craving_text: cravingId === 'other' && cravingText ? cravingText : null,
+        craving_id: useCraving && cravingId && cravingId !== 'other' ? cravingId : null,
+        craving_text: useCraving && cravingId === 'other' && cravingText ? cravingText : null,
+        mode,
+        mealprep_days: days,
+        macro_target: macroTarget,
       });
     } catch {
       r = { ok: false, code: 'unknown', message: '' };
@@ -186,6 +293,7 @@ function GeneratePanel({
             id: x.id!,
             title: x.title,
             meal_type: mealType,
+            generation_mode: x.generation_mode ?? mode,
             prep_time_minutes: x.prep_time_minutes,
             servings: x.servings ?? null,
             ingredients: x.ingredients,
@@ -204,7 +312,16 @@ function GeneratePanel({
   const cravingText = cravingId === 'other' ? cleanCravingText(customCraving) : '';
   const cravingName =
     cravingId === 'other' ? cravingText.toLowerCase() || null : CRAVINGS.find((c) => c.id === cravingId)?.label.toLowerCase() ?? null;
-  const msg = result ? generateMessage(result, sentCraving, sentAlmost) : null;
+  const msg = result ? generateMessage(result, sentCraving, sentAlmost, sentMode) : null;
+
+  // Atalho de um clique (ex.: "Vence logo" vindo da Despensa): gera assim que os dados chegam.
+  const [autoStarted, setAutoStarted] = useState(false);
+  useEffect(() => {
+    if (!autoStart || autoStarted || expiring === null) return;
+    setAutoStarted(true);
+    generate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart, autoStarted, expiring]);
 
   return (
     <View accessibilityLabel="Gerar nova receita" className="gap-4 rounded-3xl border border-mint/30 bg-mint-soft p-4 md:p-5">
@@ -213,6 +330,39 @@ function GeneratePanel({
         <Pressable accessibilityRole="button" accessibilityLabel="Fechar" onPress={onClose} hitSlop={8} className="rounded-lg p-1">
           <XIcon />
         </Pressable>
+      </View>
+
+      <View className="gap-2">
+        <Text className={`text-sm font-medium text-fg/80 ${fontSans}`}>Modo</Text>
+        <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup" accessibilityLabel="Modo de geração">
+          {GENERATION_MODES.map((m) => {
+            const on = m.id === mode;
+            const badge = m.id === 'expiring' && expiring && expiring.length > 0 ? expiring.length : null;
+            return (
+              <Pressable
+                key={m.id}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={`${m.label}: ${m.description}`}
+                onPress={() => {
+                  setMode(m.id);
+                  setResult(null);
+                }}
+                className={`h-9 flex-row items-center gap-1.5 rounded-full border px-4 ${on ? 'border-mint bg-mint' : 'border-line bg-ink/40'}`}
+              >
+                <Text className={`text-sm ${on ? 'font-medium text-ink' : 'text-muted'} ${fontSans}`}>{m.label}</Text>
+                {badge !== null && (
+                  <View className={`min-w-[18px] items-center rounded-full px-1.5 ${on ? 'bg-ink/20' : 'bg-warn/20'}`}>
+                    <Text className={`text-[10px] font-semibold ${on ? 'text-ink' : 'text-warn'} ${fontMono}`}>{badge}</Text>
+                  </View>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text className={`text-xs leading-relaxed text-muted ${fontSans}`}>
+          {GENERATION_MODES.find((m) => m.id === mode)?.description}
+        </Text>
       </View>
 
       <View className="gap-2">
@@ -235,6 +385,104 @@ function GeneratePanel({
         </View>
       </View>
 
+      {mode === 'mealprep' && (
+        <View className="flex-row items-center justify-between gap-3 rounded-2xl border border-line bg-ink/40 p-4">
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text className={`text-sm font-medium text-fg ${fontSans}`}>Quantos potes?</Text>
+            <Text className={`text-xs text-muted ${fontSans}`}>Um por dia. A IA divide as quantidades por pote.</Text>
+          </View>
+          <View className="flex-row items-center gap-1 rounded-xl border border-line bg-ink/40 p-1" accessibilityLabel="Quantidade de potes">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Menos potes"
+              disabled={days <= MEALPREP_MIN_DAYS}
+              onPress={() => setDays((d) => Math.max(MEALPREP_MIN_DAYS, d - 1))}
+              className={`h-9 w-9 items-center justify-center rounded-lg ${days <= MEALPREP_MIN_DAYS ? 'opacity-40' : ''}`}
+            >
+              <View className="h-0.5 w-3.5 rounded-full bg-muted" />
+            </Pressable>
+            <Text accessibilityLiveRegion="polite" className={`w-10 text-center text-lg font-semibold text-fg ${fontMono}`}>
+              {days}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Mais potes"
+              disabled={days >= MEALPREP_MAX_DAYS}
+              onPress={() => setDays((d) => Math.min(MEALPREP_MAX_DAYS, d + 1))}
+              className={`h-9 w-9 items-center justify-center rounded-lg ${days >= MEALPREP_MAX_DAYS ? 'opacity-40' : ''}`}
+            >
+              <PlusIcon size={16} color={MUTED} />
+            </Pressable>
+          </View>
+        </View>
+      )}
+
+      {mode === 'macro' && (
+        <View className="gap-3 rounded-2xl border border-line bg-ink/40 p-4">
+          <View className="flex-row flex-wrap items-center justify-between gap-2">
+            <Text className={`text-sm font-medium text-fg ${fontSans}`}>Quanto falta para fechar o dia?</Text>
+            <Pressable accessibilityRole="button" disabled={fillingMacros} onPress={fillRemaining} className="flex-row items-center gap-1.5">
+              {fillingMacros && <ActivityIndicator size="small" color={MINT} />}
+              <Text className={`text-xs font-semibold text-mint ${fontSans}`}>Usar o que falta hoje</Text>
+            </Pressable>
+          </View>
+          <View className="flex-row flex-wrap gap-2">
+            {(
+              [
+                ['protein_g', 'Proteína', 'g'],
+                ['carbs_g', 'Carbo', 'g'],
+                ['fat_g', 'Gordura', 'g'],
+                ['kcal', 'Kcal', ''],
+              ] as const
+            ).map(([key, label, unit]) => (
+              <View key={key} className="min-w-[96px] flex-1 gap-1">
+                <Text className={`text-xs text-muted ${fontSans}`}>{label}</Text>
+                <View className="h-11 flex-row items-center rounded-xl border border-line bg-ink/60 px-3">
+                  <TextInput
+                    accessibilityLabel={`${label} que falta${unit ? ` em ${unit}` : ''}`}
+                    keyboardType="decimal-pad"
+                    inputMode="decimal"
+                    placeholder="—"
+                    placeholderTextColor="rgba(138,152,144,0.5)"
+                    value={macroText[key]}
+                    onChangeText={(t) => setMacroText((m) => ({ ...m, [key]: t }))}
+                    className={`min-w-0 flex-1 text-fg outline-none ${fontMono}`}
+                  />
+                  {unit ? <Text className={`text-xs text-muted ${fontSans}`}>{unit}</Text> : null}
+                </View>
+              </View>
+            ))}
+          </View>
+          <Text className={`text-xs leading-relaxed ${macroInvalid ? 'text-danger' : 'text-muted'} ${fontSans}`}>
+            {macroInvalid
+              ? 'Use só números. Ex.: 40 de proteína e 15 de carbo.'
+              : 'Preencha só o que importa. A receita vem em 1 porção, a no máximo 5 g (ou 15%) de cada número.'}
+          </Text>
+        </View>
+      )}
+
+      {mode === 'expiring' && (
+        <View
+          className={`gap-1 rounded-2xl border p-4 ${expiring && expiring.length > 0 ? 'border-warn/40 bg-warn-soft' : 'border-line bg-ink/40'}`}
+        >
+          {expiring === null ? (
+            <ActivityIndicator color={MINT} />
+          ) : expiring.length > 0 ? (
+            <>
+              <Text className={`text-sm font-medium text-warn ${fontSans}`}>
+                {expiring.length} {expiring.length === 1 ? 'item vence' : 'itens vencem'} em até 3 dias
+              </Text>
+              <Text className={`text-sm text-fg/90 ${fontSans}`}>{expiring.join(', ')}</Text>
+            </>
+          ) : (
+            <Text className={`text-sm text-muted ${fontSans}`}>
+              Nada vencendo nos próximos 3 dias. Cadastre a validade dos itens na Despensa para usar este modo.
+            </Text>
+          )}
+        </View>
+      )}
+
+      {cravingAllowed(mode) && (
       <View className="gap-2">
         <View className="flex-row items-baseline justify-between gap-2">
           <Text className={`text-sm font-medium text-fg/80 ${fontSans}`}>O que você quer comer?</Text>
@@ -282,6 +530,7 @@ function GeneratePanel({
           </Text>
         )}
       </View>
+      )}
 
       <Pressable
         accessibilityRole="switch"
@@ -319,13 +568,25 @@ function GeneratePanel({
       <View className={sm ? 'flex-row justify-end' : ''}>
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: busy, busy }}
-          disabled={busy}
+          accessibilityState={{ disabled: !canGenerate, busy }}
+          disabled={!canGenerate}
           onPress={generate}
-          className="h-12 flex-row items-center justify-center gap-2 rounded-xl bg-mint px-5 active:opacity-90"
+          className={`h-12 flex-row items-center justify-center gap-2 rounded-xl bg-mint px-5 active:opacity-90 ${!canGenerate && !busy ? 'opacity-50' : ''}`}
         >
           {busy ? <ActivityIndicator color={INK} /> : <SparkIcon color={INK} />}
-          <Text className={`font-semibold text-ink ${fontSans}`}>{busy ? 'A IA está cozinhando…' : msg?.tone === 'error' ? 'Tentar novamente' : 'Gerar receitas'}</Text>
+          <Text className={`font-semibold text-ink ${fontSans}`}>
+            {busy
+              ? 'A IA está cozinhando…'
+              : msg?.tone === 'error'
+                ? 'Tentar novamente'
+                : mode === 'mealprep'
+                  ? `Montar ${days} marmitas`
+                  : mode === 'macro'
+                    ? 'Fechar os macros'
+                    : mode === 'expiring'
+                      ? 'Salvar esses itens'
+                      : 'Gerar receitas'}
+          </Text>
         </Pressable>
       </View>
     </View>
@@ -483,6 +744,7 @@ function Detail({
   onCooked: (cookedAt: string) => void;
 }) {
   const isMissing = (i: SavedRecipe['ingredients'][number]) => !i.in_stock && !i.is_staple;
+  const isMealPrep = r.generation_mode === 'mealprep' && (r.servings ?? 0) > 1;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View className="flex-1 items-center justify-center p-4" style={{ backgroundColor: 'rgba(7,11,9,0.75)' }}>
@@ -494,7 +756,9 @@ function Detail({
         >
           <View className="flex-row items-start justify-between gap-4 border-b border-line p-5 md:p-6">
             <View className="min-w-0 flex-1 gap-1">
-              <Text className={`text-xs text-muted ${fontMono}`}>{[recipeMeta(r), 'valores por porção'].filter(Boolean).join(' · ')}</Text>
+              <Text className={`text-xs text-muted ${fontMono}`}>
+                {[recipeMeta(r), r.generation_mode === 'mealprep' ? 'valores por pote' : 'valores por porção'].filter(Boolean).join(' · ')}
+              </Text>
               <Text accessibilityRole="header" className={`text-2xl font-semibold tracking-tight text-fg ${fontSans}`}>
                 {r.title}
               </Text>
@@ -530,7 +794,14 @@ function Detail({
                     {i.name}
                     {isMissing(i) ? <Text className="text-warn"> · comprar</Text> : i.is_staple ? <Text className="text-muted"> · básico</Text> : null}
                   </Text>
-                  <Text className={`text-xs text-muted ${fontMono}`}>{ingredientAmount(i)}</Text>
+                  <View className="items-end">
+                    <Text className={`text-xs text-muted ${fontMono}`}>{ingredientAmount(i)}</Text>
+                    {isMealPrep && !i.is_staple && (
+                      <Text className={`text-[10px] text-mint ${fontMono}`}>
+                        {ingredientAmount({ quantity: perPortion(i.quantity, r.servings), unit: i.unit })}/pote
+                      </Text>
+                    )}
+                  </View>
                 </View>
               ))}
             </View>
@@ -562,11 +833,17 @@ export function RecipesView({
   api,
   startWithPanel = false,
   initialOpenId = null,
+  initialMode = 'normal',
+  autoGenerate = false,
 }: {
   api: RecipesApi;
   startWithPanel?: boolean;
   /** Abre o detalhe desta receita ao carregar (ex.: link vindo da tela inicial). */
   initialOpenId?: string | null;
+  /** Modo já selecionado no painel (ex.: "expiring" vindo da Despensa). */
+  initialMode?: GenerationModeId;
+  /** Gera assim que o painel abre (atalho de um clique). */
+  autoGenerate?: boolean;
 }) {
   const { width } = useWindowDimensions();
   const md = width >= 768;
@@ -649,6 +926,8 @@ export function RecipesView({
           <GeneratePanel
             api={api}
             sm={sm}
+            initialMode={initialMode}
+            autoStart={autoGenerate}
             onClose={() => setPanel(false)}
             onGenerated={(fresh) => {
               setRecipes((prev) => [...fresh, ...(prev ?? []).filter((r) => !fresh.some((f) => f.id === r.id))]);

@@ -394,6 +394,10 @@ export function PantryView({ api, startWithForm = false, today = new Date() }: {
   }
 
   const count = items?.length ?? 0;
+  const nearCount = (items ?? []).filter((i) => {
+    const b = expiryBadge(i.expires_at, today);
+    return b !== null && b.tone !== 'ok';
+  }).length;
 
   return (
     <View className="flex-1 bg-ink">
@@ -435,6 +439,26 @@ export function PantryView({ api, startWithForm = false, today = new Date() }: {
           <View accessibilityLiveRegion="polite" className="rounded-2xl border border-danger/40 bg-danger/10 p-3">
             <Text className={`text-sm text-danger ${fontSans}`}>{error}</Text>
           </View>
+        )}
+
+        {nearCount > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${nearCount} ${nearCount === 1 ? 'item vence' : 'itens vencem'} logo. Gerar receita para usar antes que estrague`}
+            onPress={() => router.navigate({ pathname: '/recipes', params: { mode: 'expiring', auto: '1' } })}
+            className={`gap-3 rounded-3xl border border-warn/40 bg-warn-soft p-4 ${md ? 'flex-row items-center justify-between' : ''}`}
+          >
+            <View className={`gap-0.5 ${md ? 'flex-1' : ''}`}>
+              <Text className={`font-semibold text-warn ${fontSans}`}>
+                {nearCount} {nearCount === 1 ? 'item vence' : 'itens vencem'} em até 3 dias
+              </Text>
+              <Text className={`text-sm text-fg/80 ${fontSans}`}>Um toque e a IA monta uma receita para zerar esses itens.</Text>
+            </View>
+            <View className="h-11 flex-row items-center justify-center gap-2 rounded-xl bg-warn px-4">
+              <SparkIcon size={16} color={INK} />
+              <Text className={`font-semibold text-ink ${fontSans}`}>Usar antes que estrague</Text>
+            </View>
+          </Pressable>
         )}
 
         <Rise duration={500} delay={50}>

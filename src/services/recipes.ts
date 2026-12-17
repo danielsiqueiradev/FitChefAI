@@ -1,5 +1,6 @@
 import type { ListIngredient, RecipeMacros, SavedRecipe } from '../domain/recipes-view';
 import type { Unit } from '../domain/types';
+import type { GenerationModeId, MacroTarget } from '../../supabase/functions/_shared/generation-modes';
 import { supabase } from './supabase';
 
 export const MEAL_TYPES = [
@@ -26,6 +27,7 @@ export interface Recipe {
   id?: string;
   /** Porções que a receita rende (macros são por porção). */
   servings?: number;
+  generation_mode?: GenerationModeId;
   title: string;
   prep_time_minutes: number;
   difficulty: 'easy' | 'medium' | 'hard';
@@ -49,10 +51,14 @@ export interface GenerateRecipesParams {
   /** Modo sugestão: desejo pronto (ex.: "massa") ou texto livre. */
   craving_id?: string | null;
   craving_text?: string | null;
+  /** Modo de geração e seus parâmetros. */
+  mode?: GenerationModeId;
+  mealprep_days?: number;
+  macro_target?: Partial<MacroTarget>;
 }
 
 export type GenerateRecipesResult =
-  | { ok: true; recipes: Recipe[]; reason?: 'empty_pantry' }
+  | { ok: true; recipes: Recipe[]; reason?: 'empty_pantry' | 'no_expiring' }
   | { ok: false; code: RecipeErrorCode; message: string };
 
 const KNOWN_CODES: RecipeErrorCode[] = ['unauthorized', 'invalid_llm_output', 'llm_unavailable'];
@@ -84,6 +90,9 @@ export async function generateRecipes(
       day_start: params.day_start ?? null,
       craving_id: params.craving_id ?? null,
       craving_text: params.craving_text ?? null,
+      mode: params.mode ?? 'normal',
+      ...(params.mode === 'mealprep' ? { mealprep_days: params.mealprep_days } : {}),
+      ...(params.mode === 'macro' ? { macro_target: params.macro_target } : {}),
     },
   });
   if (error) {
@@ -101,12 +110,13 @@ export async function generateRecipes(
 }
 
 const HISTORY_COLUMNS =
-  'id, title, meal_type, prep_time_minutes, servings, ingredients_used, instructions, macros, is_favorite, cooked_at, created_at';
+  'id, title, meal_type, generation_mode, prep_time_minutes, servings, ingredients_used, instructions, macros, is_favorite, cooked_at, created_at';
 
 type HistoryRow = {
   id: string;
   title: string;
   meal_type: string | null;
+  generation_mode?: string | null;
   prep_time_minutes: number | null;
   servings: number | null;
   ingredients_used: unknown;
@@ -138,6 +148,7 @@ export function toSavedRecipe(row: HistoryRow): SavedRecipe {
     id: row.id,
     title: row.title,
     meal_type: row.meal_type,
+    generation_mode: row.generation_mode ?? 'normal',
     prep_time_minutes: row.prep_time_minutes,
     servings: row.servings,
     ingredients,

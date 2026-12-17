@@ -103,3 +103,22 @@ describe('sobremesa', () => {
     expect(recipeTags(base({ meal_type: 'sobremesa', macros: { kcal: 200, protein_g: 5, carbs_g: 35, fat_g: 4 } }))).toEqual(['Sobremesa']);
   });
 });
+
+import { perPortion } from './recipes-view';
+
+describe('modos de geração na lista', () => {
+  it('o modo vira a primeira etiqueta e "Marmita" entra no filtro', () => {
+    const marmita = base({ id: 'm', generation_mode: 'mealprep', servings: 5 });
+    expect(recipeTags(marmita)[0]).toBe('Marmita');
+    expect(recipeTags(base({ generation_mode: 'quick', prep_time_minutes: 12 }))).toContain('15 min');
+    expect(recipeTags(base({ generation_mode: 'normal' }))[0]).toBe('Almoço');
+    expect(visibleRecipes([marmita, base({ id: 'n' })], 'Marmita', '').map((r) => r.id)).toEqual(['m']);
+  });
+
+  it('divide a quantidade total do lote por pote', () => {
+    expect(perPortion(1, 5)).toBe(0.2);
+    expect(perPortion(0.75, 4)).toBe(0.188);
+    expect(perPortion(3, 1)).toBe(3);
+    expect(perPortion(3, null)).toBe(3);
+  });
+});

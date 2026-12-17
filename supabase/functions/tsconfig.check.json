@@ -1,0 +1,16 @@
+{
+  "//": "Checagem de tipos do código das Edge Functions que não depende do Deno (handlers e _shared). Rode: npx tsc -p supabase/functions/tsconfig.check.json",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "types": []
+  },
+  "include": ["_shared/**/*.ts", "*/handler.ts"],
+  "exclude": ["**/*.test.ts"]
+}

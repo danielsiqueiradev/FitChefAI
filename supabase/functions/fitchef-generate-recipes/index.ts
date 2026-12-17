@@ -76,12 +76,13 @@ const deps: HandlerDeps = {
   callLlm: async (prompt, tier) =>
     callLlm(prompt, applyModelTier(await currentLlmConfig(), tier, Deno.env), fetch, tierTimeoutMs(tier)),
 
-  async saveRecipes(req, userId, mealType, recipes, servings) {
+  async saveRecipes(req, userId, mealType, recipes, servings, mode) {
     const rows = recipes.map((r) => ({
       user_id: userId,
       title: r.title,
       meal_type: mealType,
       servings,
+      generation_mode: mode,
       prep_time_minutes: r.prep_time_minutes,
       ingredients_used: r.ingredients,
       instructions: r.instructions,

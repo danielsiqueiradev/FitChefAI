@@ -22,6 +22,8 @@ export interface SavedRecipe {
   id: string;
   title: string;
   meal_type: string | null;
+  /** Modo em que foi gerada: normal, mealprep, macro, quick ou expiring. */
+  generation_mode?: string | null;
   prep_time_minutes: number | null;
   servings: number | null;
   ingredients: ListIngredient[];
@@ -51,6 +53,22 @@ const MEAL_LABELS: Record<string, string> = {
 
 export const mealLabel = (m: string | null) => (m ? MEAL_LABELS[m] ?? m : null);
 
+export const TAG_MEALPREP = 'Marmita';
+
+/** Etiqueta do modo de geração (o modo normal não tem etiqueta). */
+const MODE_TAGS: Record<string, string> = {
+  mealprep: TAG_MEALPREP,
+  macro: 'Fecha macro',
+  quick: '15 min',
+  expiring: 'Vence logo',
+};
+
+/** Quantidade de um ingrediente por pote numa marmita. */
+export function perPortion(quantity: number, servings: number | null): number {
+  if (!servings || servings <= 1) return quantity;
+  return Math.round((quantity / servings) * 1000) / 1000;
+}
+
 const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 /**
@@ -59,8 +77,10 @@ const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
  * - Low carb: ≤ 20% das kcal vêm de carboidrato (e a receita tem kcal).
  * - Rápida: até 15 min de preparo.
  */
-export function recipeTags(r: Pick<SavedRecipe, 'meal_type' | 'prep_time_minutes' | 'macros'>): string[] {
+export function recipeTags(r: Pick<SavedRecipe, 'meal_type' | 'prep_time_minutes' | 'macros'> & { generation_mode?: string | null }): string[] {
   const tags: string[] = [];
+  const mode = MODE_TAGS[r.generation_mode ?? ''];
+  if (mode) tags.push(mode);
   const meal = mealLabel(r.meal_type);
   if (meal) tags.push(meal);
   const kcal = n(r.macros?.kcal);
@@ -72,7 +92,7 @@ export function recipeTags(r: Pick<SavedRecipe, 'meal_type' | 'prep_time_minutes
   return tags;
 }
 
-export const FILTERS = ['Todas', 'Salvas', 'Feitas', TAG_HIGH_PROTEIN, TAG_LOW_CARB, TAG_QUICK] as const;
+export const FILTERS = ['Todas', 'Salvas', 'Feitas', TAG_MEALPREP, TAG_HIGH_PROTEIN, TAG_LOW_CARB, TAG_QUICK] as const;
 export type RecipeFilter = (typeof FILTERS)[number];
 
 /** Aplica o filtro selecionado e a busca (título ou ingrediente, sem acentos). */
