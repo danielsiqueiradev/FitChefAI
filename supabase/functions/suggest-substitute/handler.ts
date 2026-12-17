@@ -16,7 +16,20 @@ export interface SubstituteResponse {
   reason?: 'no_candidates';
 }
 
-type ErrorCode = 'unauthorized' | 'invalid_request' | 'not_found' | 'llm_unavailable' | 'invalid_llm_output' | 'internal_error';
+type ErrorCode =
+  | 'unauthorized'
+  | 'invalid_request'
+  | 'not_found'
+  | 'llm_unavailable'
+  | 'invalid_llm_output'
+  | 'internal_error'
+  | 'quota_exceeded'
+  | 'cooldown'
+  | 'quota_unavailable';
+
+export type ReserveResult =
+  | { ok: true; day: string }
+  | { ok: false; reason: 'quota_exceeded' | 'cooldown' | 'quota_unavailable'; retryAfterS?: number; resetsAt?: string };
 
 export interface SubstituteDeps {
   authenticate(req: Request): Promise<{ id: string } | null>;
@@ -26,6 +39,10 @@ export interface SubstituteDeps {
   loadActivePantry(req: Request, userId: string): Promise<SubstitutionPantryItem[]>;
   /** Restrições do perfil e preferências da IA (linha bruta). Falha: sem filtros extras. */
   loadRestrictions?(req: Request, userId: string): Promise<{ restrictions: string[]; preferences: unknown | null }>;
+  /** Reserva atomicamente uma chamada da cota diária (AI_Quota_Guard). */
+  reserveAiCall(req: Request, userId: string): Promise<ReserveResult>;
+  /** Devolve a chamada reservada quando o LLM ficou indisponível. */
+  refundAiCall(req: Request, userId: string, day: string): Promise<void>;
   /** Chama o LLM e devolve o valor bruto de `substitutes`. Lança erro com `code`. */
   callLlm(prompt: { system: string; user: string }, tier: ModelTier): Promise<unknown>;
 }
@@ -95,6 +112,36 @@ export function createSubstituteHandler(deps: SubstituteDeps): (req: Request) =>
     // Sem item que possa entrar no lugar: avisa sem gastar uma chamada à IA.
     if (candidates.length === 0) return json(200, { substitutes: [], reason: 'no_candidates' } satisfies SubstituteResponse);
 
+    // Uma única reserva por pedido (retentativas do LLM ficam dentro de callLlm).
+    let reservation: ReserveResult;
+    try {
+      reservation = await deps.reserveAiCall(req, user.id);
+    } catch {
+      reservation = { ok: false, reason: 'quota_unavailable' };
+    }
+    if (!reservation.ok) {
+      if (reservation.reason === 'quota_exceeded') {
+        return json(429, {
+          error: {
+            code: 'quota_exceeded',
+            message: 'Limite diário de chamadas à IA atingido',
+            ...(reservation.resetsAt ? { resets_at: reservation.resetsAt } : {}),
+          },
+        });
+      }
+      if (reservation.reason === 'cooldown') {
+        return json(429, {
+          error: {
+            code: 'cooldown',
+            message: 'Aguarde alguns segundos para pedir de novo',
+            ...(reservation.retryAfterS != null ? { retry_after_s: reservation.retryAfterS } : {}),
+          },
+        });
+      }
+      return err(503, 'quota_unavailable', 'Não foi possível verificar o limite de uso da IA. Tente novamente');
+    }
+    const quotaDay = reservation.day;
+
     let raw: unknown;
     try {
       // Prompt em g e ml (150 g, não 0.15 kg); validateSubstitutes converte de volta para a unidade do item.
@@ -103,6 +150,13 @@ export function createSubstituteHandler(deps: SubstituteDeps): (req: Request) =>
     } catch (e) {
       const code = (e as { code?: string }).code;
       if (code === 'invalid_llm_output') return err(502, 'invalid_llm_output', 'O LLM retornou uma resposta inválida');
+      if (code === 'llm_unavailable') {
+        try {
+          await deps.refundAiCall(req, user.id, quotaDay);
+        } catch (re) {
+          console.error(`[quota] falha ao devolver a chamada: ${(re as Error).message}`);
+        }
+      }
       return err(503, 'llm_unavailable', 'O LLM está indisponível. Tente novamente');
     }
     return json(200, { substitutes: validateSubstitutes(raw, candidates) } satisfies SubstituteResponse);

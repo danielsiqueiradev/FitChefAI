@@ -1,5 +1,6 @@
 // Edge Function suggest-substitute (Deno). Lê com o JWT do usuário (RLS); não grava nada.
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
+import { AI_COOLDOWN_S, AI_DAILY_LIMIT } from '../_shared/ai-quota.ts';
 import { callLlmJson } from '../_shared/llm-client.ts';
 import { applyModelTier, resolveLlmConfig, tierTimeoutMs, type LlmSettingsRow } from '../_shared/llm-settings.ts';
 import { SUBSTITUTES_RESPONSE_JSON_SCHEMA, type SubstitutionPantryItem } from '../_shared/substitution.ts';
@@ -89,10 +90,39 @@ const deps: SubstituteDeps = {
     };
   },
 
+  async reserveAiCall(_req, userId) {
+    const { data, error } = await service.rpc('reserve_ai_call', {
+      p_user: userId,
+      p_limit: AI_DAILY_LIMIT,
+      p_cooldown_s: AI_COOLDOWN_S,
+      p_exempt: false,
+    });
+    if (error || !data || typeof data !== 'object') return { ok: false, reason: 'quota_unavailable' };
+    const r = data as Record<string, unknown>;
+    if (r.ok === true && typeof r.day === 'string') return { ok: true, day: r.day };
+    if (r.reason === 'quota_exceeded') {
+      return { ok: false, reason: 'quota_exceeded', ...(typeof r.resets_at === 'string' ? { resetsAt: r.resets_at } : {}) };
+    }
+    if (r.reason === 'cooldown') {
+      return {
+        ok: false,
+        reason: 'cooldown',
+        ...(typeof r.retry_after_s === 'number' ? { retryAfterS: r.retry_after_s } : {}),
+        ...(typeof r.resets_at === 'string' ? { resetsAt: r.resets_at } : {}),
+      };
+    }
+    return { ok: false, reason: 'quota_unavailable' };
+  },
+
+  async refundAiCall(_req, userId, day) {
+    const { error } = await service.rpc('refund_ai_call', { p_user: userId, p_day: day });
+    if (error) throw new Error(error.message);
+  },
+
   callLlm: async (prompt, tier) =>
     callLlmJson(
       prompt,
-      { name: 'substitutes_response', schema: SUBSTITUTES_RESPONSE_JSON_SCHEMA, field: 'substitutes' },
+      { name: 'substitutes_response', schema: SUBSTITUTES_RESPONSE_JSON_SCHEMA, field: 'substitutes', maxTokens: 2048 },
       applyModelTier(await currentLlmConfig(), tier, Deno.env),
       fetch,
       tierTimeoutMs(tier),

@@ -26,6 +26,7 @@ import {
 import { filterByPortion } from '../_shared/portion-rules.ts';
 import { parseRecipes } from '../_shared/recipe-schema.ts';
 import type { Recipe, Unit } from '../_shared/recipe-schema.ts';
+import { capPantryForPrompt } from '../_shared/ai-quota.ts';
 import { buildPrompt, isNearExpiryItem } from '../_shared/prompt.ts';
 import type { PromptMacroTargets, PromptPantryItem } from '../_shared/prompt.ts';
 
@@ -53,10 +54,22 @@ export interface GenerateResponse {
   reason?: 'empty_pantry' | 'no_expiring' | 'insufficient_portion_stock';
 }
 
-export type ErrorCode = 'unauthorized' | 'invalid_llm_output' | 'llm_unavailable' | 'invalid_request' | 'internal_error';
+export type ErrorCode =
+  | 'unauthorized'
+  | 'invalid_llm_output'
+  | 'llm_unavailable'
+  | 'invalid_request'
+  | 'internal_error'
+  | 'quota_exceeded'
+  | 'cooldown'
+  | 'quota_unavailable';
 export interface ErrorResponse {
-  error: { code: ErrorCode; message: string };
+  error: { code: ErrorCode; message: string; resets_at?: string; retry_after_s?: number };
 }
+
+export type ReserveResult =
+  | { ok: true; day: string }
+  | { ok: false; reason: 'quota_exceeded' | 'cooldown' | 'quota_unavailable'; retryAfterS?: number; resetsAt?: string };
 
 export interface ProfileData {
   macros: PromptMacroTargets;
@@ -95,6 +108,12 @@ export interface HandlerDeps {
   loadPreferences?(req: Request, userId: string): Promise<unknown | null>;
   /** Soma dos macros das receitas feitas desde `dayStart`. Opcional. */
   loadConsumedSince?(req: Request, userId: string, dayStart: string): Promise<MacroValues>;
+  /** Reserva atomicamente uma chamada da cota diária (AI_Quota_Guard). */
+  reserveAiCall(req: Request, userId: string, exempt: boolean): Promise<ReserveResult>;
+  /** Devolve a chamada reservada quando o LLM ficou indisponível. */
+  refundAiCall(req: Request, userId: string, day: string): Promise<void>;
+  /** Administradores ficam isentos do limite diário. Opcional (ausente = false). */
+  isAdmin?(userId: string): Promise<boolean>;
   now(): Date;
 }
 
@@ -231,7 +250,8 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
       max_prep_minutes: maxPrepForMode(mode, prefs.max_prep_minutes),
     };
     // O LLM vê a despensa em g e ml (1 kg -> 1000 g); normalizeUnits converte a resposta de volta.
-    const promptPantry: PromptPantryItem[] = toSmallUnits(pantry.map((p) => ({ ...p })));
+    // O prompt recebe no máximo 80 itens (vencendo primeiro); o filtro de estoque usa a despensa inteira.
+    const promptPantry: PromptPantryItem[] = toSmallUnits(capPantryForPrompt(pantry, today).map((p) => ({ ...p })));
     const prompt = buildPrompt({
       pantry: promptPantry,
       restrictions,
@@ -248,12 +268,57 @@ export function createHandler(deps: HandlerDeps): (req: Request) => Promise<Resp
       mode,
     });
 
+    // Uma única reserva por requisição, mesmo que callLlm tente de novo ou use fallback por dentro.
+    let exempt = false;
+    if (deps.isAdmin) {
+      try {
+        exempt = await deps.isAdmin(user.id);
+      } catch {
+        exempt = false;
+      }
+    }
+    let reservation: ReserveResult;
+    try {
+      reservation = await deps.reserveAiCall(req, user.id, exempt);
+    } catch {
+      reservation = { ok: false, reason: 'quota_unavailable' };
+    }
+    if (!reservation.ok) {
+      if (reservation.reason === 'quota_exceeded') {
+        return json(429, {
+          error: {
+            code: 'quota_exceeded',
+            message: 'Limite diário de gerações atingido',
+            ...(reservation.resetsAt ? { resets_at: reservation.resetsAt } : {}),
+          },
+        });
+      }
+      if (reservation.reason === 'cooldown') {
+        return json(429, {
+          error: {
+            code: 'cooldown',
+            message: 'Aguarde alguns segundos para gerar de novo',
+            ...(reservation.retryAfterS != null ? { retry_after_s: reservation.retryAfterS } : {}),
+          },
+        });
+      }
+      return err(503, 'quota_unavailable', 'Não foi possível verificar o limite de gerações. Tente novamente');
+    }
+    const quotaDayKey = reservation.day;
+
     let raw: unknown;
     try {
       raw = await deps.callLlm(prompt, prefs.model_tier);
     } catch (e) {
       const code = (e as { code?: string }).code;
       if (code === 'invalid_llm_output') return err(502, 'invalid_llm_output', 'O LLM retornou uma resposta inválida');
+      if (code === 'llm_unavailable') {
+        try {
+          await deps.refundAiCall(req, user.id, quotaDayKey);
+        } catch (re) {
+          console.error(`[quota] falha ao devolver a chamada: ${(re as Error).message}`);
+        }
+      }
       return err(503, 'llm_unavailable', 'O LLM está indisponível. Tente novamente');
     }
 

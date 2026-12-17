@@ -50,9 +50,16 @@ export interface LlmJsonFormat {
   name: string;
   schema: unknown;
   field: string;
+  /** Teto de tokens da resposta (`max_tokens`); omitido quando indefinido. */
+  maxTokens?: number;
 }
 
-const RECIPES_FORMAT: LlmJsonFormat = { name: 'recipes_response', schema: RECIPES_RESPONSE_JSON_SCHEMA, field: 'recipes' };
+const RECIPES_FORMAT: LlmJsonFormat = {
+  name: 'recipes_response',
+  schema: RECIPES_RESPONSE_JSON_SCHEMA,
+  field: 'recipes',
+  maxTokens: 8192,
+};
 
 export function buildLlmRequestBody(
   model: string,
@@ -62,6 +69,7 @@ export function buildLlmRequestBody(
   return {
     model,
     temperature: 0.0,
+    ...(format.maxTokens !== undefined ? { max_tokens: format.maxTokens } : {}),
     messages: [
       { role: 'system', content: prompt.system },
       { role: 'user', content: prompt.user },

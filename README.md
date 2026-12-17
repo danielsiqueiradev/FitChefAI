@@ -260,6 +260,16 @@ insert into public.app_admins (user_id)
 select id from auth.users where email = 'novo-admin@exemplo.com';
 ```
 
+## Limite de uso da IA
+
+Para controlar o custo, cada usuário tem um limite de uso da IA:
+
+- 20 gerações por dia por usuário. A contagem é feita no servidor e zera à meia-noite de Brasília.
+- Espera de 10 segundos entre chamadas.
+- Teto de tokens por resposta (`max_tokens`).
+- O app mostra "N de 20 gerações hoje".
+- O administrador (siqdaniel@gmail.com) não tem limite diário.
+
 ## Testes
 
 ```bash

@@ -2,6 +2,7 @@ import type { ListIngredient, RecipeMacros, SavedRecipe } from '../domain/recipe
 import type { Unit } from '../domain/types';
 import type { GenerationModeId, MacroTarget } from '../../supabase/functions/_shared/generation-modes';
 import { applySubstituteToRecipe, type Substitute } from '../../supabase/functions/_shared/substitution';
+import { AI_DAILY_LIMIT, quotaDay } from '../../supabase/functions/_shared/ai-quota';
 import { supabase } from './supabase';
 
 export const MEAL_TYPES = [
@@ -42,7 +43,18 @@ export type RecipeErrorCode =
   | 'unauthorized'
   | 'invalid_llm_output'
   | 'llm_unavailable'
+  | 'quota_exceeded'
+  | 'cooldown'
+  | 'quota_unavailable'
   | 'unknown';
+
+/** Campos extras que o servidor manda junto com os erros de cota. */
+export interface RecipeErrorExtras {
+  /** ISO de quando a cota volta (quota_exceeded). */
+  resetsAt?: string;
+  /** Segundos de espera (cooldown). */
+  retryAfterS?: number;
+}
 
 export interface GenerateRecipesParams {
   meal_type: MealType;
@@ -60,11 +72,32 @@ export interface GenerateRecipesParams {
 
 export type GenerateRecipesResult =
   | { ok: true; recipes: Recipe[]; reason?: 'empty_pantry' | 'no_expiring' | 'insufficient_portion_stock' }
-  | { ok: false; code: RecipeErrorCode; message: string };
+  | ({ ok: false; code: RecipeErrorCode; message: string } & RecipeErrorExtras);
 
-const KNOWN_CODES: RecipeErrorCode[] = ['unauthorized', 'invalid_llm_output', 'llm_unavailable'];
+const KNOWN_CODES: RecipeErrorCode[] = [
+  'unauthorized',
+  'invalid_llm_output',
+  'llm_unavailable',
+  'quota_exceeded',
+  'cooldown',
+  'quota_unavailable',
+];
 
-async function extractErrorCode(error: unknown): Promise<{ code: RecipeErrorCode; message: string }> {
+/** Lê resets_at e retry_after_s do objeto de erro (ou do corpo), ignorando valores inválidos. */
+function readExtras(...sources: unknown[]): RecipeErrorExtras {
+  const out: RecipeErrorExtras = {};
+  for (const s of sources) {
+    const o = s as { resets_at?: unknown; retry_after_s?: unknown } | null | undefined;
+    if (!o || typeof o !== 'object') continue;
+    if (out.resetsAt === undefined && typeof o.resets_at === 'string') out.resetsAt = o.resets_at;
+    if (out.retryAfterS === undefined && typeof o.retry_after_s === 'number' && Number.isFinite(o.retry_after_s)) {
+      out.retryAfterS = o.retry_after_s;
+    }
+  }
+  return out;
+}
+
+async function extractErrorCode(error: unknown): Promise<{ code: RecipeErrorCode; message: string } & RecipeErrorExtras> {
   const message = error instanceof Error ? error.message : 'Erro desconhecido';
   const context = (error as { context?: unknown } | null)?.context;
   if (context && typeof (context as Response).json === 'function') {
@@ -72,13 +105,37 @@ async function extractErrorCode(error: unknown): Promise<{ code: RecipeErrorCode
       const body = await (context as Response).json();
       const code = body?.error?.code;
       if (KNOWN_CODES.includes(code)) {
-        return { code, message: body.error.message ?? message };
+        return { code, message: body.error.message ?? message, ...readExtras(body.error, body) };
       }
     } catch {
       // corpo não é JSON; cai no padrão
     }
   }
   return { code: 'unknown', message };
+}
+
+/** Usos de IA do usuário hoje (dia de America/Sao_Paulo). Sem linha, nenhum uso. */
+export async function getAiUsageToday(): Promise<{ used: number; limit: number; remaining: number }> {
+  const { data: userData } = await supabase.auth.getUser();
+  const userId = userData.user?.id;
+  let used = 0;
+  if (userId) {
+    const { data, error } = await supabase
+      .from('ai_usage')
+      .select('calls')
+      .eq('user_id', userId)
+      .eq('day', quotaDay(new Date()))
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    const calls = (data as { calls?: unknown } | null)?.calls;
+    used = typeof calls === 'number' && Number.isFinite(calls) ? Math.max(0, calls) : 0;
+  }
+  return { used, limit: AI_DAILY_LIMIT, remaining: Math.max(0, AI_DAILY_LIMIT - used) };
+}
+
+function dataError(data: { error: { code: string; message?: string; resets_at?: unknown; retry_after_s?: unknown } } & Record<string, unknown>) {
+  const code = KNOWN_CODES.includes(data.error.code as RecipeErrorCode) ? (data.error.code as RecipeErrorCode) : 'unknown';
+  return { ok: false as const, code, message: data.error.message ?? '', ...readExtras(data.error, data) };
 }
 
 export async function generateRecipes(
@@ -99,10 +156,7 @@ export async function generateRecipes(
   if (error) {
     return { ok: false, ...(await extractErrorCode(error)) };
   }
-  if (data?.error?.code) {
-    const code = KNOWN_CODES.includes(data.error.code) ? data.error.code : 'unknown';
-    return { ok: false, code, message: data.error.message ?? '' };
-  }
+  if (data?.error?.code) return dataError(data);
   return {
     ok: true,
     recipes: Array.isArray(data?.recipes) ? data.recipes : [],
@@ -202,7 +256,7 @@ export type { Substitute };
 
 export type SubstituteResult =
   | { ok: true; substitutes: Substitute[]; reason?: 'no_candidates' }
-  | { ok: false; code: RecipeErrorCode; message: string };
+  | ({ ok: false; code: RecipeErrorCode; message: string } & RecipeErrorExtras);
 
 /** "Não tenho / Não quero esse": até 3 trocas com itens da despensa, já validadas no servidor. */
 export async function suggestSubstitutes(recipeId: string, ingredientIndex: number): Promise<SubstituteResult> {
@@ -210,10 +264,7 @@ export async function suggestSubstitutes(recipeId: string, ingredientIndex: numb
     body: { recipe_id: recipeId, ingredient_index: ingredientIndex },
   });
   if (error) return { ok: false, ...(await extractErrorCode(error)) };
-  if (data?.error?.code) {
-    const code = KNOWN_CODES.includes(data.error.code) ? data.error.code : 'unknown';
-    return { ok: false, code, message: data.error.message ?? '' };
-  }
+  if (data?.error?.code) return dataError(data);
   return { ok: true, substitutes: Array.isArray(data?.substitutes) ? data.substitutes : [], reason: data?.reason };
 }
 

@@ -1,5 +1,6 @@
 // Edge Function fitchef-generate-recipes (Deno). Lê e grava com o JWT do usuário (RLS).
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
+import { AI_COOLDOWN_S, AI_DAILY_LIMIT } from '../_shared/ai-quota.ts';
 import { callLlm } from '../_shared/llm-client.ts';
 import { applyModelTier, resolveLlmConfig, tierTimeoutMs, type LlmSettingsRow } from '../_shared/llm-settings.ts';
 import { createHandler, type HandlerDeps, type PantryRow, type ProfileData } from './handler.ts';
@@ -131,6 +132,37 @@ const deps: HandlerDeps = {
       }),
       { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
     );
+  },
+
+  async isAdmin(userId) {
+    const { data, error } = await service.from('app_admins').select('user_id').eq('user_id', userId).maybeSingle();
+    if (error) throw new Error(error.message);
+    return !!data;
+  },
+
+  async reserveAiCall(_req, userId, exempt) {
+    try {
+      const { data, error } = await service.rpc('reserve_ai_call', {
+        p_user: userId,
+        p_limit: AI_DAILY_LIMIT,
+        p_cooldown_s: AI_COOLDOWN_S,
+        p_exempt: exempt,
+      });
+      if (error || !data || typeof data !== 'object') return { ok: false, reason: 'quota_unavailable' };
+      const r = data as { ok?: boolean; reason?: string; retry_after_s?: number; resets_at?: string; day?: string };
+      if (r.ok === true && typeof r.day === 'string') return { ok: true, day: r.day };
+      if (r.reason === 'quota_exceeded') return { ok: false, reason: 'quota_exceeded', resetsAt: r.resets_at };
+      if (r.reason === 'cooldown') return { ok: false, reason: 'cooldown', retryAfterS: r.retry_after_s };
+      return { ok: false, reason: 'quota_unavailable' };
+    } catch (e) {
+      console.error(`[quota] falha ao reservar: ${(e as Error).message}`);
+      return { ok: false, reason: 'quota_unavailable' };
+    }
+  },
+
+  async refundAiCall(_req, userId, day) {
+    const { error } = await service.rpc('refund_ai_call', { p_user: userId, p_day: day });
+    if (error) throw new Error(error.message);
   },
 
   now: () => new Date(),

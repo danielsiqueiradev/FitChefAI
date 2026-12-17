@@ -40,6 +40,7 @@ import {
   MEAL_TYPES,
   activePantryIds,
   generateRecipes,
+  getAiUsageToday,
   listRecipes,
   rateRecipe,
   setFavorite,
@@ -51,6 +52,8 @@ import {
   type Substitute,
   type SubstituteResult,
 } from '../../src/services/recipes';
+import { isCurrentUserAdmin } from '../../src/services/admin';
+import { remainingLabel } from '../../supabase/functions/_shared/ai-quota';
 import { addMissingFromRecipe } from '../../src/services/shopping';
 import { fontMono, fontSans } from '../../src/theme/fonts';
 
@@ -66,6 +69,10 @@ export interface RecipesApi {
   generate(params: GenerateRecipesParams): Promise<GenerateRecipesResult>;
   consume(id: string, servings?: number): Promise<ConsumeResult>;
   rate(id: string, stars: number, review: string | null): Promise<void>;
+  /** Gerações de IA usadas hoje e o limite diário. */
+  usage(): Promise<{ used: number; limit: number; remaining: number }>;
+  /** Administradores não têm limite diário. */
+  isAdmin(): Promise<boolean>;
   addMissingToList(
     recipeId: string,
     ingredients: SavedRecipe['ingredients'],
@@ -88,6 +95,8 @@ const supabaseApi: RecipesApi = {
   generate: generateRecipes,
   consume: consumeRecipe,
   rate: rateRecipe,
+  usage: getAiUsageToday,
+  isAdmin: () => isCurrentUserAdmin().catch(() => false),
   addMissingToList: addMissingFromRecipe,
   suggestSubstitutes,
   applySubstitute,
@@ -128,6 +137,14 @@ export default function RecipesScreen() {
   );
 }
 
+/** A cota zera à meia-noite de Brasília; resets_at vem como ISO. */
+function resetsAtLabel(iso: string): string | null {
+  const t = new Date(iso);
+  if (Number.isNaN(t.getTime())) return null;
+  const hm = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false }).format(t);
+  return hm === '00:00' || hm === '24:00' ? 'à meia-noite, horário de Brasília' : `às ${hm}, horário de Brasília`;
+}
+
 function generateMessage(
   result: GenerateRecipesResult,
   craving: string | null,
@@ -162,6 +179,23 @@ function generateMessage(
     if (result.code === 'invalid_llm_output') return { tone: 'error', text: 'A IA retornou uma resposta inválida. Tente novamente.' };
     if (result.code === 'llm_unavailable') return { tone: 'error', text: 'A IA está indisponível no momento. Tente novamente em instantes.' };
     if (result.code === 'unauthorized') return { tone: 'error', text: 'Sessão expirada. Entre novamente.' };
+    if (result.code === 'quota_exceeded') {
+      const when = result.resetsAt ? resetsAtLabel(result.resetsAt) : null;
+      return {
+        tone: 'warn',
+        text: `Você atingiu o limite diário de gerações com IA. ${when ? `Ele volta ${when}.` : 'Ele volta amanhã.'}`,
+      };
+    }
+    if (result.code === 'cooldown') {
+      const s = result.retryAfterS;
+      return {
+        tone: 'warn',
+        text: s && s > 0 ? `Calma, a IA ainda está descansando. Espere ${Math.ceil(s)} s e tente de novo.` : 'Calma, a IA ainda está descansando. Espere alguns segundos e tente de novo.',
+      };
+    }
+    if (result.code === 'quota_unavailable') {
+      return { tone: 'error', text: 'Não foi possível conferir o seu limite de hoje. Tente novamente em instantes.' };
+    }
     return { tone: 'error', text: 'Não foi possível gerar receitas. Tente novamente.' };
   }
   if (result.reason === 'empty_pantry') return { tone: 'warn', text: 'Sua despensa está vazia. Cadastre itens para gerar receitas.' };
@@ -223,6 +257,9 @@ function GeneratePanel({
   onClose,
   initialMode = 'normal',
   autoStart = false,
+  usage = null,
+  isAdmin = false,
+  onAttempt,
 }: {
   api: RecipesApi;
   sm: boolean;
@@ -230,6 +267,10 @@ function GeneratePanel({
   onClose: () => void;
   initialMode?: GenerationModeId;
   autoStart?: boolean;
+  usage?: { used: number; limit: number; remaining: number } | null;
+  isAdmin?: boolean;
+  /** Chamado depois de cada tentativa, para recarregar o uso do dia. */
+  onAttempt?: () => void;
 }) {
   const router = useRouter();
   const [mealType, setMealType] = useState<MealType>('almoço');
@@ -256,8 +297,9 @@ function GeneratePanel({
   const macroValues = Object.values(macroTarget).filter((v): v is number => v !== null);
   const macroInvalid = macroValues.some((v) => !Number.isFinite(v) || v < 0);
   const macroReady = !macroInvalid && macroValues.some((v) => v > 0);
+  const limitReached = !isAdmin && usage !== null && usage.remaining === 0;
   const canGenerate =
-    !busy && (mode !== 'macro' || macroReady) && (mode !== 'expiring' || (expiring !== null && expiring.length > 0));
+    !busy && !limitReached && (mode !== 'macro' || macroReady) && (mode !== 'expiring' || (expiring !== null && expiring.length > 0));
 
   async function fillRemaining() {
     setFillingMacros(true);
@@ -308,6 +350,7 @@ function GeneratePanel({
     }
     setBusy(false);
     setResult(r);
+    onAttempt?.();
     if (r.ok && r.recipes.length > 0) {
       const now = new Date().toISOString();
       onGenerated(
@@ -587,6 +630,15 @@ function GeneratePanel({
             </Pressable>
           )}
         </View>
+      )}
+
+      {usage && !isAdmin && (
+        <Text
+          accessibilityLiveRegion="polite"
+          className={`text-xs ${limitReached ? 'text-warn' : 'text-muted'} ${sm ? 'text-right' : ''} ${fontMono}`}
+        >
+          {limitReached ? 'Limite de hoje atingido' : remainingLabel(usage.used, usage.limit)}
+        </Text>
       )}
 
       <View className={sm ? 'flex-row justify-end' : ''}>
@@ -1226,9 +1278,18 @@ export function RecipesView({
   const [searchFocused, setSearchFocused] = useState(false);
   const [panel, setPanel] = useState(startWithPanel);
   const [openId, setOpenId] = useState<string | null>(initialOpenId);
+  const [usage, setUsage] = useState<{ used: number; limit: number; remaining: number } | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const now = new Date();
 
+  const loadUsage = useCallback(async () => {
+    const [u, admin] = await Promise.all([api.usage().catch(() => null), api.isAdmin().catch(() => false)]);
+    setUsage(u);
+    setIsAdmin(admin);
+  }, [api]);
+
   const load = useCallback(async () => {
+    loadUsage();
     try {
       const [list, ids] = await Promise.all([api.list(), api.pantryIds().catch(() => new Set<string>())]);
       setRecipes(list);
@@ -1239,7 +1300,7 @@ export function RecipesView({
       setRecipes((prev) => prev ?? []);
       setError('Não foi possível carregar suas receitas. Tente de novo.');
     }
-  }, [api]);
+  }, [api, loadUsage]);
 
   // Recarrega ao voltar (ex.: depois de mudar a despensa).
   useFocusEffect(
@@ -1298,6 +1359,9 @@ export function RecipesView({
             sm={sm}
             initialMode={initialMode}
             autoStart={autoGenerate}
+            usage={usage}
+            isAdmin={isAdmin}
+            onAttempt={loadUsage}
             onClose={() => setPanel(false)}
             onGenerated={(fresh) => {
               setRecipes((prev) => [...fresh, ...(prev ?? []).filter((r) => !fresh.some((f) => f.id === r.id))]);
