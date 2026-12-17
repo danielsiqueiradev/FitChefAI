@@ -3,7 +3,13 @@
 
 import type { Unit } from './recipe-schema.ts';
 
-export const ALLOWED_HOSTS = ['consultadfe.fazenda.rj.gov.br', 'www4.fazenda.rj.gov.br'];
+// Hosts da Sefaz do RJ aceitos. O cupom pode trazer qualquer um destes.
+export const ALLOWED_HOSTS = [
+  'consultadfe.fazenda.rj.gov.br',
+  'www4.fazenda.rj.gov.br',
+  'www.fazenda.rj.gov.br',
+  'fazenda.rj.gov.br',
+];
 export const RJ_UF = '33';
 
 const QR_PATH_SUFFIX = '/consultanfce/qrcode';
@@ -17,7 +23,8 @@ export type NfceItem = { description: string; quantity: number; unit: string };
 const INVALID: NfceQrResult = { ok: false, reason: 'invalid_qr' };
 
 // Valida o QR e reconstrói a URL a partir das partes validadas (nunca usa a string crua),
-// mantendo o fetch posterior preso ao host da Sefaz do RJ.
+// mantendo o fetch posterior preso ao host da Sefaz do RJ. O cupom impresso usa http; a URL
+// reconstruída sempre usa https, então a consulta sai segura mesmo com o QR em http.
 export function parseNfceQr(raw: string): NfceQrResult {
   if (typeof raw !== 'string') return INVALID;
   let parsed: URL;
@@ -26,10 +33,11 @@ export function parseNfceQr(raw: string): NfceQrResult {
   } catch {
     return INVALID;
   }
-  if (parsed.protocol !== 'https:') return INVALID;
+  // O QR da nota costuma vir em http; aceitamos http e https e forçamos https na saída.
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return INVALID;
   const host = parsed.hostname.toLowerCase();
   if (!ALLOWED_HOSTS.includes(host)) return INVALID;
-  if (parsed.port !== '' || parsed.username !== '' || parsed.password !== '') return INVALID;
+  if (parsed.username !== '' || parsed.password !== '') return INVALID;
   if (!parsed.pathname.toLowerCase().endsWith(QR_PATH_SUFFIX)) return INVALID;
 
   const p = parsed.searchParams.get('p');
