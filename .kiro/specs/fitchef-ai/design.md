@@ -297,6 +297,87 @@ Componente `src/components/NoticeDialog.tsx` e hook `useNotice()`:
 
 Botão de gerar: com `remaining === 0` e usuário que não é admin, o botão fica desabilitado com o texto "Limite de hoje atingido" (Req. 9.13). O app sabe se o usuário é admin pela mesma consulta já usada na tela de admin.
 
+### Uso do Gemini e alerta por email
+
+O plano gratuito do Gemini não informa por API quanto da cota resta. Não há endpoint nem cabeçalho de resposta com esse dado para chaves do AI Studio ([fórum do Google AI](https://discuss.ai.google.dev/t/official-way-to-check-own-usage-limits-gemini-subscription-ai-studio-api-key-for-a-read-only-widget/206986/1)). Os limites do plano gratuito valem por projeto e por modelo, e as requisições por dia zeram à meia-noite do Pacífico ([Rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)). Por isso o app conta o próprio uso, e o Admin_User informa o limite diário de cada modelo, copiado do AI Studio.
+
+```mermaid
+flowchart LR
+  EF[Edge Functions] -->|cada tentativa HTTP| C[LLM_Client]
+  C -->|onAttempt| R[recordUsage]
+  R -->|service_role| T[(llm_usage_events)]
+  R --> A{Usage_Alerter}
+  A -->|"insert ... on conflict do nothing"| AL[(llm_usage_alerts)]
+  A -->|se inseriu| M[Resend API]
+  ADM[Tela admin-ai] -->|action: usage| F[admin-llm-config]
+  F --> T
+```
+
+Migração aditiva `20250101000010_create_llm_usage.sql`:
+
+```sql
+create table public.llm_usage_events (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  provider_day date not null,               -- America/Los_Angeles
+  model text not null,
+  source text not null check (source in ('generate', 'substitute', 'admin_test', 'vision')),
+  http_status int,                          -- null = falha de rede/timeout
+  prompt_tokens int, completion_tokens int, total_tokens int
+);
+create index on public.llm_usage_events (provider_day, model);
+create table public.llm_usage_alerts (
+  provider_day date not null, model text not null,
+  kind text not null check (kind in ('low', 'exhausted')),
+  sent_at timestamptz not null default now(),
+  primary key (provider_day, model, kind)
+);
+alter table public.llm_usage_events enable row level security;   -- sem políticas: só service_role
+alter table public.llm_usage_alerts enable row level security;
+revoke all on public.llm_usage_events, public.llm_usage_alerts from anon, authenticated;
+alter table public.llm_settings
+  add column if not exists model_daily_limits jsonb not null default '{}'::jsonb,  -- { "gemini-3.5-flash-lite": 1000 }
+  add column if not exists alert_email text default 'siqdaniel@gmail.com';
+```
+
+Lógica pura em `_shared/llm-usage.ts`:
+
+```ts
+const LOW_QUOTA_RATIO = 0.1;
+providerDay(now: Date): string;                                   // AAAA-MM-DD em America/Los_Angeles (Intl)
+providerResetAt(now: Date): Date;                                 // próxima meia-noite de Los Angeles
+readUsage(body: unknown): { prompt: number | null; completion: number | null; total: number | null };
+summarizeUsage(events: UsageEvent[], limits: Record<string, number>, day: string): ModelUsage[];
+  // por modelo: requests, prompt/completion tokens, limit | null, remaining | null, remainingPct | null
+validateDailyLimit(v: unknown): ValidationResult<number>;         // inteiro 1..1_000_000
+alertDecision(u: { used: number; limit: number | null; status: number | null; sent: Set<'low' | 'exhausted'> }):
+  'low' | 'exhausted' | null;                                     // 429 → exhausted; restante <= 10% → low
+alertEmail(kind, model, used, limit, resetAt: Date): { subject: string; text: string; html: string };
+```
+
+Integração:
+- `callLlmJson` ganha o parâmetro opcional `onAttempt(event)`, chamado em cada tentativa HTTP: sucesso, erro HTTP e falha de rede (com `http_status` nulo). O `usage` é lido do corpo nas respostas 200. `onAttempt` roda em `try/catch` e não bloqueia a resposta: as Edge Functions o passam para `EdgeRuntime.waitUntil` (Req. 10.3).
+- `recordUsage(event)` faz três passos:
+  1. insere o evento com o cliente `service_role`;
+  2. conta as requisições do modelo no Provider_Day;
+  3. chama `alertDecision`.
+  Se a decisão não é nula, o servidor faz `insert into llm_usage_alerts ... on conflict do nothing returning`. O email só sai se a linha foi inserida (Req. 10.16). Se o Resend falhar, a linha é apagada, para uma nova tentativa no próximo evento (Req. 10.11).
+- Se `RESEND_API_KEY` estiver ausente, o servidor não envia nem grava o alerta (Req. 10.12).
+- O email é enviado por `POST https://api.resend.com/emails` com `from` padrão do Resend (`onboarding@resend.dev`) enquanto não houver domínio próprio. O texto não leva a chave (Req. 10.13).
+- `admin-llm-config` ganha três ações, todas atrás da checagem de admin que já existe (403 para quem não é admin, Req. 10.15):
+  - `usage` devolve `summarizeUsage` do Provider_Day atual, os totais dos últimos 7 dias, `email_configured` e `alert_email`;
+  - `save_limits` grava `model_daily_limits`;
+  - `save_alert_email` valida e grava `alert_email` (Req. 10.18).
+
+Tela `admin-ai.tsx`, seção "Uso da IA":
+- Cada modelo tem um cartão com uma barra de uso, por exemplo "812 de 1000 requisições hoje (19% restante)", e os tokens de entrada e de saída do dia.
+- A barra fica `warn` com 10% ou menos e `danger` quando chega a 0.
+- Ao lado de cada cartão há um campo para o limite diário.
+- A seção mostra a lista dos últimos 7 dias, o horário de Brasília em que a cota volta e o aviso de que os números são contados pelo app (Req. 10.14).
+- Sem email configurado, aparece "Alerta por email não configurado".
+
+Dependência externa: o administrador cria a conta no Resend e define `RESEND_API_KEY` com `supabase secrets set`. O agente não mexe em segredos de produção.
+
 ### Consumption_Service
 
 ```sql
@@ -392,6 +473,17 @@ Biblioteca: **Vitest** com **fast-check** para property-based tests, no mínimo 
   - o payload tem `max_tokens` (8.10).
 
   Os testes de integração no Supabase cobrem 20 chamadas paralelas de `reserve_ai_call` sem passar do limite (8.4), o usuário sem permissão de escrever em `ai_usage` nem de executar as funções (8.8) e o SQL igual a `quotaDecision` em cenários gerados. Os testes de exemplo do app cobrem o texto das chamadas restantes e as mensagens (8.12 a 8.14).
+- **Uso do Gemini:** os Properties 22 a 27 rodam com fast-check sobre `llm-usage.ts` e sobre `callLlmJson` com fetch falso. Os testes de exemplo cobrem estes casos:
+  - resposta sem `usage` (10.2);
+  - falha ao registrar sem mudar a resposta (10.3);
+  - alerta por 429 (10.10);
+  - Resend falhando e o alerta liberado de novo (10.11);
+  - sem `RESEND_API_KEY` (10.12);
+  - o aviso do demonstrativo (10.14);
+  - 403 para quem não é admin (10.15);
+  - salvar o destinatário (10.18).
+
+  Os testes de integração cobrem os grants das tabelas (10.4) e a deduplicação com alertas simultâneos (10.16).
 - **Avisos:** os Properties 19 a 21 rodam com fast-check sobre `notices.ts`. Os testes com React Native Testing Library cobrem estes casos:
   - as ações do pop-up de limite (9.2) e a tabela de ações (9.5);
   - fechar pelo botão, pelo fundo, por Esc e pelo voltar sem executar a ação (9.7);
@@ -536,3 +628,42 @@ O resultado é comparado a um modelo de referência escrito à parte no teste.
 *For any* `used`, `limit` com `used >= limit > 0` e `resetsAt` entre `now` e `now + 24 h`, `quotaNotice` devolve o título "Limite diário atingido". A mensagem contém "`used` de `limit`" e o texto de `untilReset`, que representa uma duração entre 0 e 24 h e nunca é negativa.
 
 **Validates: Requirements 9.1**
+
+### Property 22: Um evento por tentativa HTTP
+
+*For any* sequência de respostas falsas do provedor (200, 429, 5xx, 4xx e falha de rede) e qualquer lista de modelos reserva, `callLlmJson` chama `onAttempt` exatamente uma vez por tentativa HTTP feita. Cada evento traz o modelo e o status daquela tentativa.
+
+**Validates: Requirements 10.1**
+
+### Property 23: Resumo de uso igual à soma dos eventos
+
+*For any* lista de LLM_Usage_Events e mapa de limites, `summarizeUsage(events, limits, day)` devolve, para cada modelo, `requests` e tokens iguais às somas dos eventos desse modelo com `provider_day === day`, tratando tokens nulos como 0. Com limite, `remaining = max(0, limit - requests)` e `remainingPct = remaining / limit`. Sem limite, `remaining` e `remainingPct` são nulos.
+
+**Validates: Requirements 10.5, 10.6**
+
+### Property 24: Validação do limite diário
+
+*For any* valor, `validateDailyLimit` aceita o valor se e somente se ele é um número inteiro entre 1 e 1.000.000.
+
+**Validates: Requirements 10.7, 10.8**
+
+### Property 25: Decisão de alerta
+
+*For any* `used >= 0`, `limit` (nulo ou positivo), status e conjunto de alertas já enviados, `alertDecision` devolve:
+- `exhausted` se e somente se o status é 429 e `exhausted` ainda não foi enviado;
+- senão, `low` se e somente se o limite existe, `limit - used <= 0.1 × limit` e `low` ainda não foi enviado;
+- senão, nulo.
+
+**Validates: Requirements 10.9, 10.10**
+
+### Property 26: Email sem segredos e com os dados da cota
+
+*For any* modelo, uso, limite, horário de reset e chave de API, o texto e o HTML de `alertEmail` contêm o nome do modelo, "`used` de `limit`" e o horário de Brasília do reset, e não contêm a chave de API.
+
+**Validates: Requirements 10.13**
+
+### Property 27: Provider_Day no fuso do Pacífico
+
+*For any* instante entre 2020 e 2035, `providerDay` devolve a mesma data que `Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' })`. `providerResetAt` é sempre posterior ao instante, por no máximo 25 horas, e cai na meia-noite de Los Angeles.
+
+**Validates: Requirements 10.17**

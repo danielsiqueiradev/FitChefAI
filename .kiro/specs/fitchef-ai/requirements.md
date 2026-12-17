@@ -53,6 +53,15 @@ Premissas adotadas:
 - **Handled_Code**: Código de erro ou motivo de resposta vazia que o FitChef_App trata.
   - Erros: `quota_exceeded`, `cooldown`, `quota_unavailable`, `llm_unavailable`, `invalid_llm_output`, `unauthorized`, `not_found`, `insufficient_stock`, `already_cooked`, `recipe_not_found`, `network`.
   - Motivos: `empty_pantry`, `no_expiring`, `insufficient_portion_stock`, `no_recipes`, `no_candidates`.
+- **LLM_Client**: Cliente do LLM nas Edge Functions (`callLlmJson`), que faz as novas tentativas e usa os modelos reserva.
+- **LLM_Usage_Event**: Registro de uma tentativa HTTP enviada ao provedor do LLM, com horário, modelo, função de origem, status HTTP e tokens (`prompt_tokens`, `completion_tokens`, `total_tokens`) lidos do campo `usage` da resposta.
+- **Provider_Day**: Dia do calendário no fuso `America/Los_Angeles`, em que o Gemini zera as cotas diárias do plano gratuito.
+- **Model_Daily_Limit**: Limite de requisições por dia (RPD) de um modelo no plano gratuito, informado pelo Admin_User. O Gemini não informa esse valor por API.
+- **Low_Quota_Threshold**: 10% do Model_Daily_Limit.
+- **Usage_Dashboard**: Seção "Uso da IA" na tela de administração da IA.
+- **Usage_Alerter**: Parte das Edge Functions que decide e envia os alertas de cota por email.
+- **Alert_Recipient**: Email que recebe os alertas. O padrão é `siqdaniel@gmail.com`, editável pelo Admin_User.
+- **Email_Provider**: Serviço de envio de email (Resend), acessado com o segredo `RESEND_API_KEY`.
 - **Default_Servings**: Número de porções usado quando o usuário não configurou porções na tela "Configurar IA". O valor é 1.
 
 ## Requirements
@@ -202,3 +211,28 @@ Premissas adotadas:
 11. WHEN uma Notice_Source termina com sucesso, THE FitChef_App SHALL exibir a confirmação na própria tela, sem Notice_Dialog.
 12. WHEN o usuário toca na ação "Entrar novamente" do aviso `unauthorized`, THE FitChef_App SHALL encerrar a sessão e abrir a tela de login.
 13. WHILE o usuário não tem AI_Calls restantes no Quota_Day atual e não é Admin_User, THE FitChef_App SHALL exibir o botão de gerar desabilitado com o texto "Limite de hoje atingido".
+
+### Requirement 10: Demonstrativo de Uso do Gemini e Alerta por Email
+
+**User Story:** Como administrador, quero ver quanto da cota gratuita do Gemini já foi usada hoje e receber um email quando faltar 10% ou menos, para não ser pego de surpresa com a IA parada.
+
+#### Acceptance Criteria
+
+1. WHEN o LLM_Client recebe a resposta de uma tentativa HTTP ao provedor, THE LLM_Client SHALL registrar um LLM_Usage_Event com o modelo, a função de origem, o status HTTP e os tokens do campo `usage`.
+2. IF a resposta do provedor não traz o campo `usage`, THEN THE LLM_Client SHALL registrar o LLM_Usage_Event com os tokens nulos.
+3. IF o registro do LLM_Usage_Event falha, THEN THE LLM_Client SHALL devolver ao usuário a mesma resposta que devolveria sem a falha.
+4. THE Database SHALL bloquear a leitura e a escrita das tabelas de uso e de alertas para os papéis `anon` e `authenticated`.
+5. WHEN o Admin_User abre o Usage_Dashboard, THE FitChef_App SHALL exibir, para cada modelo usado no Provider_Day atual, as requisições feitas, o Model_Daily_Limit, as requisições restantes, a porcentagem restante e os tokens de entrada e de saída.
+6. WHERE um modelo não tem Model_Daily_Limit configurado, THE Usage_Dashboard SHALL exibir as requisições e os tokens com o texto "limite não configurado", sem porcentagem.
+7. WHEN o Admin_User salva um Model_Daily_Limit inteiro entre 1 e 1.000.000, THE FitChef_App SHALL persistir o valor para o modelo.
+8. IF o Admin_User envia um Model_Daily_Limit que não é inteiro entre 1 e 1.000.000, THEN THE FitChef_App SHALL rejeitar o valor e exibir uma mensagem de validação.
+9. WHEN um LLM_Usage_Event deixa as requisições restantes de um modelo menores ou iguais ao Low_Quota_Threshold, THE Usage_Alerter SHALL enviar um email de cota baixa ao Alert_Recipient, uma vez por modelo e por Provider_Day.
+10. WHEN o provedor responde 429 a uma tentativa, THE Usage_Alerter SHALL enviar um email de cota esgotada ao Alert_Recipient, uma vez por modelo e por Provider_Day.
+11. IF o envio do email falha, THEN THE Usage_Alerter SHALL manter o alerta como não enviado, para nova tentativa no próximo LLM_Usage_Event.
+12. IF o segredo `RESEND_API_KEY` não está definido, THEN THE Usage_Alerter SHALL não enviar emails, e THE Usage_Dashboard SHALL exibir "Alerta por email não configurado".
+13. THE Usage_Alerter SHALL incluir no email o modelo, as requisições usadas sobre o Model_Daily_Limit, a porcentagem restante e o horário de Brasília em que a cota volta, sem incluir chaves ou segredos.
+14. THE Usage_Dashboard SHALL informar que os números são contados pelo app e podem diferir do Google AI Studio quando a mesma chave é usada fora do app.
+15. IF quem pede os dados do Usage_Dashboard não é Admin_User, THEN THE FitChef_App SHALL responder 403 sem dados de uso.
+16. THE Usage_Alerter SHALL marcar o alerta como enviado numa operação atômica, de modo que pedidos simultâneos enviem no máximo um email por modelo, tipo de alerta e Provider_Day.
+17. THE Usage_Alerter SHALL calcular o Provider_Day no fuso `America/Los_Angeles`, inclusive nas trocas de horário de verão.
+18. WHEN o Admin_User salva um Alert_Recipient em formato de email válido, THE FitChef_App SHALL persistir o novo destinatário.

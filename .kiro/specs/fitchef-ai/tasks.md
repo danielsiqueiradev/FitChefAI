@@ -2,7 +2,7 @@
 
 ## Overview
 
-Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já está pronta. A tarefa 10 adiciona as regras de porcionamento do Requirement 7, e a 10.1 já foi feita. A tarefa 12 adiciona o limite de uso da IA do Requirement 8. A tarefa 14 adiciona os avisos em pop-up do Requirement 9.
+Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já está pronta. A tarefa 10 adiciona as regras de porcionamento do Requirement 7, e a 10.1 já foi feita. A tarefa 12 adiciona o limite de uso da IA do Requirement 8. A tarefa 14 adiciona os avisos em pop-up do Requirement 9. A tarefa 16 adiciona o demonstrativo de uso do Gemini e o alerta por email do Requirement 10.
 
 ## Tasks
 
@@ -270,7 +270,60 @@ Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já 
 - [ ] 15. Checkpoint - avisos
   - Rodar vitest e `tsc`, gerar o build web, atualizar o README e fazer commit. Perguntar ao usuário se houver dúvidas.
 
+- [ ] 16. Implementar o demonstrativo de uso do Gemini e o alerta por email
+  - [ ] 16.1 Criar `_shared/llm-usage.ts`
+    - `providerDay`, `providerResetAt`, `readUsage`, `summarizeUsage`, `validateDailyLimit`, `alertDecision` e `alertEmail`
+    - _Requirements: 10.2, 10.5, 10.6, 10.7, 10.8, 10.9, 10.10, 10.13, 10.17_
+  - [ ]* 16.2 Escrever property test do resumo de uso
+    - **Property 23: Resumo de uso igual à soma dos eventos**
+    - **Validates: Requirements 10.5, 10.6**
+  - [ ]* 16.3 Escrever property test da validação do limite diário
+    - **Property 24: Validação do limite diário**
+    - **Validates: Requirements 10.7, 10.8**
+  - [ ]* 16.4 Escrever property test da decisão de alerta
+    - **Property 25: Decisão de alerta**
+    - **Validates: Requirements 10.9, 10.10**
+  - [ ]* 16.5 Escrever property test do conteúdo do email
+    - **Property 26: Email sem segredos e com os dados da cota**
+    - **Validates: Requirements 10.13**
+  - [ ]* 16.6 Escrever property test do Provider_Day
+    - **Property 27: Provider_Day no fuso do Pacífico**
+    - **Validates: Requirements 10.17**
+  - [ ] 16.7 Escrever a migração `20250101000010_create_llm_usage.sql`
+    - Tabelas `llm_usage_events` e `llm_usage_alerts` com RLS sem políticas e grants revogados de `anon` e `authenticated`
+    - Colunas `model_daily_limits` e `alert_email` em `llm_settings`
+    - _Requirements: 10.4, 10.7, 10.16, 10.18_
+  - [ ] 16.8 Adicionar `onAttempt` ao LLM_Client
+    - Chamar em cada tentativa HTTP (sucesso, erro HTTP e falha de rede) com modelo, status e `usage`; erro em `onAttempt` não muda a resposta
+    - _Requirements: 10.1, 10.2, 10.3_
+  - [ ]* 16.9 Escrever property test dos eventos por tentativa
+    - **Property 22: Um evento por tentativa HTTP**
+    - **Validates: Requirements 10.1**
+  - [ ] 16.10 Implementar `recordUsage` e o envio pelo Resend
+    - Inserir o evento, contar o dia do modelo, decidir o alerta, deduplicar com `insert ... on conflict do nothing` e apagar a linha se o envio falhar
+    - Pular o envio sem `RESEND_API_KEY`; usar `EdgeRuntime.waitUntil` nas funções `fitchef-generate-recipes`, `suggest-substitute` e no teste do admin
+    - _Requirements: 10.1, 10.9, 10.10, 10.11, 10.12, 10.13, 10.16_
+  - [ ] 16.11 Adicionar as ações `usage`, `save_limits` e `save_alert_email` em `admin-llm-config`
+    - Resumo do dia, últimos 7 dias, `email_configured` e `alert_email`; validação dos limites e do email; 403 para quem não é admin
+    - _Requirements: 10.5, 10.6, 10.7, 10.8, 10.12, 10.15, 10.18_
+  - [ ] 16.12 Criar a seção "Uso da IA" na tela `admin-ai.tsx`
+    - Cartão por modelo com barra (warn com 10% ou menos, danger em 0), tokens do dia, campo de limite e horário de volta em Brasília
+    - Últimos 7 dias, campo do destinatário, aviso de que os números são do app e "Alerta por email não configurado" quando faltar a chave
+    - _Requirements: 10.5, 10.6, 10.7, 10.8, 10.12, 10.14, 10.18_
+  - [ ]* 16.13 Escrever testes de exemplo do uso e do alerta
+    - Sem `usage`, falha ao registrar, 429, Resend falhando, sem `RESEND_API_KEY`, aviso do demonstrativo, 403 e salvar destinatário
+    - _Requirements: 10.2, 10.3, 10.10, 10.11, 10.12, 10.14, 10.15, 10.18_
+  - [ ]* 16.14 Escrever testes de integração do banco
+    - Grants das tabelas de uso e deduplicação com alertas simultâneos
+    - _Requirements: 10.4, 10.16_
+
+- [ ] 17. Checkpoint - uso do Gemini
+  - Rodar vitest e os dois `tsc`, aplicar a migração 0010, publicar as Edge Functions, conferir a tela de admin com uma prévia, atualizar o README e fazer commit
+  - Pedir ao administrador para criar a conta no Resend e definir `RESEND_API_KEY` com `supabase secrets set`, e testar um alerta com limite baixo. Perguntar ao usuário se houver dúvidas.
+
 ## Notes
+
+- A tarefa 16 precisa do segredo `RESEND_API_KEY`, que só o administrador pode criar. Sem ele, o demonstrativo funciona e o email fica desligado.
 
 - A tarefa 14 depende das tarefas 12.11 (códigos de cota no app) e da Entrega 3 (troca e lista de compras).
 
@@ -306,7 +359,12 @@ Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já 
   { "id": 18, "tasks": ["14.2", "14.3", "14.4", "14.5", "14.6"] },
   { "id": 19, "tasks": ["14.7", "14.8"] },
   { "id": 20, "tasks": ["14.9", "14.10"] },
-  { "id": 21, "tasks": ["15"] }
+  { "id": 21, "tasks": ["15", "16.1", "16.7", "16.8"] },
+  { "id": 22, "tasks": ["16.2", "16.3", "16.4", "16.5", "16.6", "16.9", "16.10"] },
+  { "id": 23, "tasks": ["16.11"] },
+  { "id": 24, "tasks": ["16.12"] },
+  { "id": 25, "tasks": ["16.13", "16.14"] },
+  { "id": 26, "tasks": ["17"] }
 ]
 }
 ```
