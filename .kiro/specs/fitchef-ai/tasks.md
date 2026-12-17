@@ -2,7 +2,7 @@
 
 ## Overview
 
-Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já está pronta. A tarefa 10 adiciona as regras de porcionamento do Requirement 7, e a 10.1 já foi feita.
+Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já está pronta. A tarefa 10 adiciona as regras de porcionamento do Requirement 7, e a 10.1 já foi feita. A tarefa 12 adiciona o limite de uso da IA do Requirement 8.
 
 ## Tasks
 
@@ -184,7 +184,55 @@ Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já 
 - [ ] 11. Checkpoint - porcionamento
   - Rodar vitest e os dois `tsc`, testar ao vivo com o Gemini, publicar `fitchef-generate-recipes`, atualizar o README e fazer commit. Perguntar ao usuário se houver dúvidas.
 
+- [ ] 12. Implementar o limite de uso da IA
+  - [ ] 12.1 Criar `_shared/ai-quota.ts`
+    - Constantes `AI_DAILY_LIMIT = 20`, `AI_COOLDOWN_S = 10`, `PROMPT_PANTRY_CAP = 80`
+    - `quotaDecision`, `refund`, `quotaDay` (America/Sao_Paulo), `capPantryForPrompt` e `remainingLabel`
+    - _Requirements: 8.2, 8.3, 8.5, 8.9, 8.11, 8.12_
+  - [ ]* 12.2 Escrever property test da cota diária
+    - **Property 15: A cota diária nunca é ultrapassada**
+    - **Validates: Requirements 8.2, 8.9**
+  - [ ]* 12.3 Escrever property test do cooldown
+    - **Property 16: Cooldown entre chamadas aceitas**
+    - **Validates: Requirements 8.3**
+  - [ ]* 12.4 Escrever property test de reservar e devolver
+    - **Property 17: Reservar e devolver não muda a contagem**
+    - **Validates: Requirements 8.5**
+  - [ ]* 12.5 Escrever property test da despensa limitada no prompt
+    - **Property 18: Despensa do prompt limitada e com vencimento primeiro**
+    - **Validates: Requirements 8.11**
+  - [ ] 12.6 Escrever a migração `20250101000009_create_ai_usage.sql`
+    - Tabela `ai_usage` com RLS só de leitura da própria linha
+    - Funções `reserve_ai_call` (upsert atômico com bloqueio da linha) e `refund_ai_call`, executáveis só por `service_role`
+    - _Requirements: 8.4, 8.8_
+  - [ ] 12.7 Adicionar `max_tokens` ao cliente do LLM
+    - Parâmetro em `buildLlmRequestBody`/`callLlmJson`; 8192 nas receitas e 2048 nas trocas
+    - _Requirements: 8.10_
+  - [ ] 12.8 Integrar o AI_Quota_Guard no Recipe_Generator
+    - Dependências `reserveAiCall` e `refundAiCall` no handler; reservar logo antes de `callLlm`, depois dos atalhos sem LLM
+    - Responder 429 `quota_exceeded`/`cooldown` e 503 `quota_unavailable`; devolver a AI_Call em `llm_unavailable`
+    - Aplicar `capPantryForPrompt` à despensa do prompt; checar Admin_User em `app_admins`
+    - _Requirements: 8.1, 8.2, 8.3, 8.5, 8.6, 8.7, 8.9, 8.11_
+  - [ ] 12.9 Integrar o AI_Quota_Guard no Substitution_Service
+    - Reservar depois do atalho `no_candidates`; mesmos códigos e devolução
+    - _Requirements: 8.1, 8.2, 8.3, 8.5, 8.6, 8.7_
+  - [ ]* 12.10 Escrever testes de exemplo dos handlers
+    - Reserva antes do LLM, uma reserva com novas tentativas, nenhuma nos atalhos, 429, devolução e `max_tokens` no payload
+    - _Requirements: 8.1, 8.2, 8.3, 8.5, 8.6, 8.7, 8.10_
+  - [ ] 12.11 Mostrar a cota no app
+    - `getAiUsageToday()` e "N de 20 gerações hoje" no painel de gerar
+    - Mapear `quota_exceeded` (mensagem com horário de volta) e `cooldown` (botão desabilitado com contagem regressiva) em `generateRecipes` e `suggestSubstitutes`
+    - _Requirements: 8.12, 8.13, 8.14_
+  - [ ]* 12.12 Escrever testes de integração do banco
+    - 20 chamadas paralelas de `reserve_ai_call` sem passar do limite; usuário sem permissão de escrita nem de executar as funções; SQL igual a `quotaDecision`
+    - _Requirements: 8.4, 8.8_
+
+- [ ] 13. Checkpoint - limite de IA
+  - Rodar vitest e os dois `tsc`, aplicar a migração 0009, publicar `fitchef-generate-recipes` e `suggest-substitute`, atualizar o README e fazer commit. Perguntar ao usuário se houver dúvidas.
+
 ## Notes
+
+- O limite de IA (tarefa 12) depende do Substitution_Service da Entrega 3 só na 12.9; as demais subtarefas não dependem dela.
 
 - Tarefas com `*` são opcionais (testes).
 - As faixas de porção valem por porção e são conferidas antes de `normalizeUnits`, quando as quantidades ainda estão em `g`, `ml` ou `un`.
@@ -209,7 +257,10 @@ Plano de implementação do FitChef AI. As tarefas 1 a 9 formam a base, que já 
   { "id": 11, "tasks": ["10.6", "10.8", "10.9"] },
   { "id": 12, "tasks": ["10.10"] },
   { "id": 13, "tasks": ["10.11"] },
-  { "id": 14, "tasks": ["11"] }
+  { "id": 14, "tasks": ["11", "12.1", "12.6", "12.7"] },
+  { "id": 15, "tasks": ["12.2", "12.3", "12.4", "12.5", "12.8", "12.9"] },
+  { "id": 16, "tasks": ["12.10", "12.11", "12.12"] },
+  { "id": 17, "tasks": ["13"] }
 ]
 }
 ```

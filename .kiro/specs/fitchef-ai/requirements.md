@@ -39,6 +39,14 @@ Premissas adotadas:
 - **Carb_Base_Ingredient**: Ingrediente com Portion_Category `carb_dry` (arroz, macarrão ou aveia crus) ou `carb_cooked` (nome com "cozido" ou "cozida", batata, batata-doce, mandioca).
 - **Liquid_Base_Ingredient**: Ingrediente com Portion_Category `liquid`, como leite ou iogurte. A água não entra porque é Basic_Staple.
 - **Portion_Amount**: Quantidade de um ingrediente dividida pelo número de porções (`servings`) da Recipe.
+- **Substitution_Service**: Supabase Edge Function `suggest-substitute`, que pede ao LLM trocas de um ingrediente por itens da despensa.
+- **AI_Call**: Uma chamada do usuário que chega ao LLM, contada uma vez mesmo quando o cliente do LLM repete a tentativa ou passa para um modelo reserva.
+- **AI_Quota_Guard**: Verificação de cota no servidor (função SQL `reserve_ai_call`, executada só pelas Edge Functions), que registra e limita as AI_Calls de cada usuário.
+- **Quota_Day**: Dia do calendário no fuso `America/Sao_Paulo`. A contagem recomeça à meia-noite desse fuso.
+- **Daily_Limit**: Máximo de AI_Calls por usuário em um Quota_Day. O valor é 20.
+- **Cooldown**: Intervalo mínimo entre duas AI_Calls do mesmo usuário. O valor é 10 segundos.
+- **Admin_User**: Usuário cadastrado em `app_admins`.
+- **Prompt_Pantry_Cap**: Máximo de Active_Pantry_Items enviados ao LLM em um prompt. O valor é 80.
 - **Default_Servings**: Número de porções usado quando o usuário não configurou porções na tela "Configurar IA". O valor é 1.
 
 ## Requirements
@@ -147,3 +155,24 @@ Premissas adotadas:
 15. WHERE um ingrediente com Portion_Category `protein`, `carb_dry`, `carb_cooked` ou `liquid` usa a unidade `un`, `colher` ou `xícara`, THE Recipe_Generator SHALL dispensar esse ingrediente das faixas dos critérios 6, 8, 9 e 10.
 16. IF um ingrediente que não é Seasoning_Ingredient tem, na resposta do LLM, quantidade em `g` ou `ml` menor que o Minimum_Amount, THEN THE Recipe_Generator SHALL descartar essa Recipe.
 17. THE Recipe_Generator SHALL aplicar os critérios 5 e 16 também aos ingredientes com Portion_Category `other`.
+
+### Requirement 8: Limite de Uso da IA
+
+**User Story:** Como dono do app, quero limitar quantas vezes cada usuário chama a IA, para que ninguém gaste todos os tokens da chave do Gemini de uma vez.
+
+#### Acceptance Criteria
+
+1. WHEN o Recipe_Generator ou o Substitution_Service vai chamar o LLM, THE AI_Quota_Guard SHALL registrar uma AI_Call para o usuário no Quota_Day atual antes da chamada.
+2. IF o usuário já tem Daily_Limit AI_Calls no Quota_Day atual, THEN THE AI_Quota_Guard SHALL recusar a AI_Call, e a Edge Function SHALL responder 429 com código `quota_exceeded` e o horário do próximo Quota_Day, sem chamar o LLM.
+3. IF a última AI_Call do usuário aconteceu há menos que o Cooldown, THEN THE AI_Quota_Guard SHALL recusar a AI_Call, e a Edge Function SHALL responder 429 com código `cooldown` e os segundos que faltam, sem chamar o LLM.
+4. THE AI_Quota_Guard SHALL checar o limite e registrar a AI_Call numa única operação atômica, de modo que pedidos simultâneos do mesmo usuário não passem do Daily_Limit.
+5. IF a chamada ao LLM termina com `llm_unavailable`, THEN THE AI_Quota_Guard SHALL devolver a AI_Call registrada ao usuário.
+6. THE AI_Quota_Guard SHALL contar como uma única AI_Call as novas tentativas e os modelos reserva de um mesmo pedido.
+7. IF o pedido termina sem chamar o LLM (pedido inválido, despensa vazia, `no_expiring` ou `no_candidates`), THEN THE AI_Quota_Guard SHALL não registrar AI_Call.
+8. THE Database SHALL permitir que o usuário autenticado leia apenas as próprias linhas de `ai_usage`, e SHALL impedir que ele insira, altere ou apague linhas dessa tabela.
+9. WHERE o usuário é Admin_User, THE AI_Quota_Guard SHALL não aplicar o Daily_Limit.
+10. THE Recipe_Generator SHALL enviar ao LLM `max_tokens` igual a 8192, e THE Substitution_Service SHALL enviar `max_tokens` igual a 2048.
+11. IF a Pantry tem mais Active_Pantry_Items que o Prompt_Pantry_Cap, THEN THE Recipe_Generator SHALL enviar ao LLM só Prompt_Pantry_Cap itens, com os Near_Expiry_Items primeiro e os demais por `expires_at` crescente.
+12. WHEN o usuário abre a tela de receitas, THE FitChef_App SHALL exibir quantas AI_Calls restam no Quota_Day atual.
+13. WHEN o FitChef_App recebe o código `quota_exceeded`, THE FitChef_App SHALL exibir que o limite diário foi atingido e o horário em que ele volta.
+14. WHEN o FitChef_App recebe o código `cooldown`, THE FitChef_App SHALL desabilitar o botão de gerar e mostrar uma contagem regressiva dos segundos que faltam.

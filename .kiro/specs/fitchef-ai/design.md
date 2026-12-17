@@ -166,6 +166,81 @@ Se `accepted` termina vazio e `rejectedByPortion > 0`, a resposta é `{ recipes:
 
 Default_Servings: `DEFAULT_AI_PREFERENCES.servings` passa de 2 para 1 (Req. 7.3). Quem já salvou preferências mantém o valor salvo.
 
+### Limite de uso da IA (AI_Quota_Guard)
+
+O limite é contado no servidor. Assim, o usuário não consegue burlá-lo pelo app. A contagem fica numa tabela que o usuário só pode ler. As Edge Functions reservam a AI_Call com o cliente `service_role` antes de chamar o LLM.
+
+```mermaid
+sequenceDiagram
+  participant A as App
+  participant E as Edge Function
+  participant D as Database
+  participant L as LLM
+  A->>E: POST (JWT)
+  E->>E: valida pedido, carrega dados
+  alt sem chamada ao LLM (vazia, no_expiring, no_candidates)
+    E-->>A: 200 sem gastar cota
+  else
+    E->>D: rpc reserve_ai_call(user, 20, 10, is_admin)
+    alt recusado
+      E-->>A: 429 quota_exceeded | cooldown
+    else
+      E->>L: chamada (com novas tentativas e modelos reserva)
+      alt llm_unavailable
+        E->>D: rpc refund_ai_call(user, day)
+        E-->>A: 503
+      else
+        E-->>A: 200
+      end
+    end
+  end
+```
+
+Migração aditiva `20250101000009_create_ai_usage.sql`:
+
+```sql
+create table public.ai_usage (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day date not null,
+  calls int not null default 0 check (calls >= 0),
+  last_call_at timestamptz,
+  primary key (user_id, day)
+);
+alter table public.ai_usage enable row level security;
+create policy "Users read own ai usage" on public.ai_usage
+  for select using (auth.uid() = user_id);           -- sem políticas de escrita
+```
+
+Funções SQL `security invoker`. O `EXECUTE` é revogado de `public`, `anon` e `authenticated` e concedido só a `service_role`:
+- `reserve_ai_call(p_user uuid, p_limit int, p_cooldown_s int, p_exempt bool) returns jsonb`. Calcula `v_day := (now() at time zone 'America/Sao_Paulo')::date` e faz `insert ... on conflict (user_id, day) do update`. A linha fica bloqueada durante a operação. Recusa com `cooldown` quando `now() - last_call_at < p_cooldown_s`. Recusa com `quota_exceeded` quando `not p_exempt and calls >= p_limit`. Quando aceita, incrementa `calls` e grava `last_call_at`. Devolve `{ ok, reason?, day, used, limit, remaining, retry_after_s?, resets_at }`.
+- `refund_ai_call(p_user uuid, p_day date)`. Faz `calls = greatest(calls - 1, 0)` e não mexe em `last_call_at`, então o Cooldown continua valendo.
+
+Lógica pura em `_shared/ai-quota.ts`, que serve de modelo de referência do SQL e é usada pelo app para o texto:
+
+```ts
+const AI_DAILY_LIMIT = 20;
+const AI_COOLDOWN_S = 10;
+const PROMPT_PANTRY_CAP = 80;
+type QuotaState = { calls: number; lastCallAt: number | null };       // ms
+type QuotaDecision = { ok: true; state: QuotaState } | { ok: false; reason: 'quota_exceeded' | 'cooldown'; retryAfterS?: number };
+quotaDecision(state: QuotaState, now: number, opts: { limit: number; cooldownS: number; exempt: boolean }): QuotaDecision;
+refund(state: QuotaState): QuotaState;
+quotaDay(now: Date): string;                       // AAAA-MM-DD em America/Sao_Paulo
+capPantryForPrompt<T extends { expires_at: string | null }>(items: T[], today: Date, cap?: number): T[];
+remainingLabel(used: number, limit: number): string;   // "17 de 20 gerações hoje"
+```
+
+Integração nos handlers. As dependências ganham `reserveAiCall(userId)` e `refundAiCall(userId, day)`:
+- O `Recipe_Generator` reserva depois dos atalhos `empty_pantry` e `no_expiring` e logo antes de `deps.callLlm`. O `Substitution_Service` reserva depois do atalho `no_candidates`.
+- `callLlmJson` já faz as novas tentativas e usa os modelos reserva internamente. Por isso há uma única reserva por pedido (Req. 8.6).
+- Quando o erro é `llm_unavailable`, a função chama `refundAiCall`. Uma falha ao devolver é só registrada em log. Quando o erro é `invalid_llm_output`, a AI_Call não é devolvida, porque os tokens foram gastos.
+- Uma falha ao reservar (erro do banco) responde 503 `quota_unavailable`, sem chamar o LLM. O servidor recusa, para que um erro do banco não libere chamadas sem limite.
+- O Admin_User é identificado por uma consulta a `app_admins` com o cliente `service_role`.
+
+Teto de tokens: `buildLlmRequestBody` ganha `max_tokens` (8192 para receitas, 2048 para trocas). Se a resposta for cortada, o JSON fica inválido e cai em `invalid_llm_output`. `capPantryForPrompt` limita a despensa enviada a 80 itens, com os Near_Expiry_Items primeiro e depois os demais por validade. O filtro de estoque continua usando a despensa inteira.
+
+App: `getAiUsageToday()` lê a linha de hoje em `ai_usage` (a RLS deixa ler só a própria) e mostra "N de 20 gerações hoje" no painel de gerar. Os códigos 429 viram mensagens. `quota_exceeded` mostra "Você usou as 20 gerações de hoje. Volta à meia-noite." `cooldown` desabilita o botão com uma contagem regressiva.
+
 ### Consumption_Service
 
 ```sql
@@ -234,6 +309,10 @@ interface RecipeIngredient {
 | LLM indisponível ou timeout | 503 `llm_unavailable`; o app oferece tentar de novo |
 | Todas as Recipes descartadas pelos filtros | 200 com `recipes: []`; o app sugere ativar o Almost_Mode ou cadastrar mais itens |
 | Todas descartadas, ao menos uma pelas Portion_Rules | 200 com `recipes: []` e `reason: 'insufficient_portion_stock'`; o app avisa que falta estoque para uma porção real e sugere comprar ou usar o Almost_Mode |
+| Limite diário de IA atingido | 429 `quota_exceeded` com `resets_at`, sem chamar o LLM |
+| Pedido de IA antes de 10 s | 429 `cooldown` com `retry_after_s`, sem chamar o LLM |
+| Falha ao reservar a cota | 503 `quota_unavailable`, sem chamar o LLM |
+| LLM indisponível depois da reserva | AI_Call devolvida; 503 `llm_unavailable` |
 | Estoque insuficiente na baixa | Transação desfeita, erro `insufficient_stock` com o nome do item |
 | Receita já cozinhada | Erro `already_cooked`, estoque inalterado |
 | Receita de outro usuário | RLS oculta a linha; a função retorna `recipe_not_found` |
@@ -248,6 +327,15 @@ Biblioteca: **Vitest** com **fast-check** para property-based tests, no mínimo 
 - **Casos de borda:** despensa vazia sem chamada ao LLM; JSON inválido do LLM; receita já cozinhada.
 - **Integração (Supabase local):** CRUD de despensa e perfil; atomicidade de `consume_recipe` com falha forçada no meio; comparação do SQL com `computeConsumption` em cenários gerados; isolamento entre dois usuários.
 - **Smoke:** RLS habilitada nas três tabelas, consultada em `pg_class`.
+- **Limite de IA:** os Properties 15 a 18 rodam com fast-check sobre `ai-quota.ts`. Os testes de exemplo dos handlers, com dependências falsas, cobrem estes casos:
+  - a reserva acontece antes do LLM (8.1);
+  - há uma reserva por pedido, mesmo com novas tentativas (8.6);
+  - não há reserva nos atalhos sem LLM (8.7);
+  - os códigos 429 são devolvidos (8.2, 8.3);
+  - a AI_Call é devolvida em `llm_unavailable` (8.5);
+  - o payload tem `max_tokens` (8.10).
+
+  Os testes de integração no Supabase cobrem 20 chamadas paralelas de `reserve_ai_call` sem passar do limite (8.4), o usuário sem permissão de escrever em `ai_usage` nem de executar as funções (8.8) e o SQL igual a `quotaDecision` em cenários gerados. Os testes de exemplo do app cobrem o texto das chamadas restantes e as mensagens (8.12 a 8.14).
 - **Porcionamento:** os Properties 11 a 14 rodam com fast-check. Os testes de exemplo cobrem o Default_Servings (7.3), o texto das Portion_Rules no prompt (7.4), o `reason` `insufficient_portion_stock` no handler com dependências falsas (7.12) e a mensagem do app (7.13). O caso de borda dos ingredientes em `un`, `colher` ou `xícara` (7.15) tem testes de exemplo. Um teste ao vivo com o Gemini, que não é commitado, confere se as quantidades geradas são inteiras e ficam nas faixas.
 
 ## Correctness Properties
@@ -343,3 +431,27 @@ O resultado é comparado a um modelo de referência escrito à parte no teste.
 *For any* nome de ingrediente, `portionCategory` devolve a mesma categoria para o nome original, para ele em maiúsculas e para ele sem acentos.
 
 **Validates: Requirements 7.14**
+
+### Property 15: A cota diária nunca é ultrapassada
+
+*For any* sequência de pedidos num mesmo Quota_Day, com horários crescentes, aplicada a `quotaDecision` com `exempt: false`, o número de pedidos aceitos é no máximo o Daily_Limit. Todo pedido recusado com `calls >= limit` tem motivo `quota_exceeded`. Com `exempt: true`, nenhum pedido é recusado por `quota_exceeded`.
+
+**Validates: Requirements 8.2, 8.9**
+
+### Property 16: Cooldown entre chamadas aceitas
+
+*For any* sequência de pedidos com horários crescentes, quaisquer dois pedidos aceitos seguidos por `quotaDecision` estão separados por pelo menos o Cooldown. Todo pedido recusado por `cooldown` traz `retryAfterS` entre 1 e o Cooldown.
+
+**Validates: Requirements 8.3**
+
+### Property 17: Reservar e devolver não muda a contagem
+
+*For any* QuotaState aceito por `quotaDecision`, aplicar `refund` ao estado resultante devolve um estado com `calls` igual ao original. `calls` nunca fica negativo, mesmo com `refund` repetido.
+
+**Validates: Requirements 8.5**
+
+### Property 18: Despensa do prompt limitada e com vencimento primeiro
+
+*For any* despensa e data, `capPantryForPrompt` devolve no máximo Prompt_Pantry_Cap itens, todos da despensa original e sem repetição. Todo Near_Expiry_Item aparece antes de qualquer item que não vence logo. Quando a despensa cabe no limite, todos os itens são mantidos.
+
+**Validates: Requirements 8.11**
