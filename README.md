@@ -270,6 +270,10 @@ Para controlar o custo, cada usuário tem um limite de uso da IA:
 - O app mostra "N de 20 gerações hoje".
 - O administrador (siqdaniel@gmail.com) não tem limite diário.
 
+## Avisos em pop-up
+
+Um único diálogo mostra o aviso do limite diário da IA (com a informação de quando ele volta) e os outros erros tratados, sempre com uma ação clara: tentar de novo, entrar novamente, abrir despensa, ativar Modo Quase ou ver salvas. Mensagens de sucesso e validação de campos continuam inline.
+
 ## Testes
 
 ```bash

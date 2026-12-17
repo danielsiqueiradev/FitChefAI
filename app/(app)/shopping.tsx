@@ -1,6 +1,9 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { NoticeDialog, useNotice } from '../../src/components/NoticeDialog';
+import { noticeFor, type NoticeAction } from '../../src/domain/notices';
+import { signOut } from '../../src/services/auth';
 import { SHOPPING_NAME_MAX, type ShoppingItem } from '../../src/domain/shopping';
 import { formatQuantity } from '../../src/domain/pantry-view';
 import { CheckIcon, PantryIcon, PlusIcon, TrashIcon } from '../../src/components/icons';
@@ -11,6 +14,7 @@ import {
   moveCheckedToPantry,
   removeShoppingItem,
   setChecked,
+  shoppingErrorCode,
 } from '../../src/services/shopping';
 import { fontMono, fontSans } from '../../src/theme/fonts';
 
@@ -45,14 +49,40 @@ export function ShoppingView({ api }: { api: ShoppingApi }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
+  const { notice, show, close } = useNotice();
+  const lastOp = useRef<(() => void) | null>(null);
+
   const load = useCallback(async () => {
     try {
       setItems(await api.list());
-    } catch {
+    } catch (e) {
       setItems((p) => p ?? []);
-      setMsg({ ok: false, text: 'Não foi possível carregar a lista. Tente de novo.' });
+      lastOp.current = () => void load();
+      show(noticeFor('shopping', shoppingErrorCode(e)));
     }
-  }, [api]);
+  }, [api, show]);
+
+  function handleAction(action: NoticeAction) {
+    close();
+    switch (action.kind) {
+      case 'retry': {
+        const op = lastOp.current;
+        lastOp.current = null;
+        op?.();
+        break;
+      }
+      case 'navigate':
+        router.navigate({ pathname: action.href, params: action.params } as never);
+        break;
+      case 'signOut':
+        signOut()
+          .catch(() => undefined)
+          .finally(() => router.replace('/login'));
+        break;
+      default:
+        break;
+    }
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -60,15 +90,20 @@ export function ShoppingView({ api }: { api: ShoppingApi }) {
     }, [load]),
   );
 
-  async function add() {
+  function add() {
     const n = name.trim();
     if (!n) return;
     setName('');
+    void addNamed(n);
+  }
+
+  async function addNamed(n: string) {
     try {
       const added = await api.add(n.slice(0, SHOPPING_NAME_MAX));
       setItems((p) => [...(p ?? []).filter((i) => !i.checked), ...added, ...(p ?? []).filter((i) => i.checked)]);
-    } catch {
-      setMsg({ ok: false, text: 'Não foi possível adicionar. Tente de novo.' });
+    } catch (e) {
+      lastOp.current = () => void addNamed(n);
+      show(noticeFor('shopping', shoppingErrorCode(e)));
     }
   }
 
@@ -76,8 +111,10 @@ export function ShoppingView({ api }: { api: ShoppingApi }) {
     setItems((p) => (p ?? []).map((i) => (i.id === it.id ? { ...i, checked: !i.checked } : i)));
     try {
       await api.check(it.id, !it.checked);
-    } catch {
+    } catch (e) {
       setItems((p) => (p ?? []).map((i) => (i.id === it.id ? { ...i, checked: it.checked } : i)));
+      lastOp.current = () => void toggle(it);
+      show(noticeFor('shopping', shoppingErrorCode(e)));
     }
   }
 
@@ -85,8 +122,10 @@ export function ShoppingView({ api }: { api: ShoppingApi }) {
     setItems((p) => (p ?? []).filter((i) => i.id !== it.id));
     try {
       await api.remove(it.id);
-    } catch {
+    } catch (e) {
       load();
+      lastOp.current = () => void remove(it);
+      show(noticeFor('shopping', shoppingErrorCode(e)));
     }
   }
 
@@ -94,7 +133,15 @@ export function ShoppingView({ api }: { api: ShoppingApi }) {
     if (!items) return;
     setBusy(true);
     setMsg(null);
-    const r = await api.moveToPantry(items).catch(() => ({ moved: 0, failed: ['todos'] }));
+    let r: { moved: number; failed: string[] };
+    try {
+      r = await api.moveToPantry(items);
+    } catch (e) {
+      setBusy(false);
+      lastOp.current = () => void store();
+      show(noticeFor('shopping', shoppingErrorCode(e)));
+      return;
+    }
     setBusy(false);
     await load();
     setMsg(
@@ -221,6 +268,7 @@ export function ShoppingView({ api }: { api: ShoppingApi }) {
           </Text>
         )}
       </ScrollView>
+      <NoticeDialog notice={notice} onClose={close} onAction={handleAction} />
     </View>
   );
 }

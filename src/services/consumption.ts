@@ -1,11 +1,13 @@
 import type { PantryItem } from '../domain/types';
 import { supabase } from './supabase';
+import { isNetworkError } from './network-error';
 
 export type ConsumeErrorCode =
   | 'insufficient_stock'
   | 'already_cooked'
   | 'recipe_not_found'
   | 'unauthorized'
+  | 'network'
   | 'unknown';
 
 export interface ConsumeSummary {
@@ -52,7 +54,11 @@ export async function consumeRecipe(recipeId: string, servings?: number): Promis
   });
   if (error) {
     const raw = (error.message ?? '').trim();
-    const code = (KNOWN as string[]).includes(raw) ? (raw as ConsumeErrorCode) : 'unknown';
+    const code: ConsumeErrorCode = (KNOWN as string[]).includes(raw)
+      ? (raw as ConsumeErrorCode)
+      : isNetworkError(error)
+        ? 'network'
+        : 'unknown';
     const item = code === 'insufficient_stock' ? error.details || undefined : undefined;
     return { ok: false, code, message: consumeErrorMessage(code, item), item };
   }

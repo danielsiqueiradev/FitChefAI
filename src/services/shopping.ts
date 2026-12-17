@@ -1,6 +1,19 @@
 import { missingToAdd, sortShopping, toPantryInput, type NewShoppingItem, type ShoppingItem } from '../domain/shopping';
 import { createPantryItem } from './pantry';
 import { supabase } from './supabase';
+import { isNetworkError } from './network-error';
+
+export type ShoppingErrorCode = 'unauthorized' | 'network' | 'unknown';
+
+/** Classifica um erro lançado pelas funções de compras em um código tratado pelo sistema de avisos. */
+export function shoppingErrorCode(e: unknown): ShoppingErrorCode {
+  const message = e && typeof e === 'object' && typeof (e as { message?: unknown }).message === 'string' ? (e as { message: string }).message : '';
+  if (/sess[ãa]o expirada|jwt|not authenticated|unauthori[sz]ed|invalid.*(token|refresh)|auth session missing/i.test(message)) {
+    return 'unauthorized';
+  }
+  if (isNetworkError(e)) return 'network';
+  return 'unknown';
+}
 
 const COLUMNS = 'id, name, quantity, unit, recipe_id, checked, created_at';
 

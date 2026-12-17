@@ -4,6 +4,7 @@ import type { GenerationModeId, MacroTarget } from '../../supabase/functions/_sh
 import { applySubstituteToRecipe, type Substitute } from '../../supabase/functions/_shared/substitution';
 import { AI_DAILY_LIMIT, quotaDay } from '../../supabase/functions/_shared/ai-quota';
 import { supabase } from './supabase';
+import { isNetworkError } from './network-error';
 
 export const MEAL_TYPES = [
   'café da manhã',
@@ -46,6 +47,7 @@ export type RecipeErrorCode =
   | 'quota_exceeded'
   | 'cooldown'
   | 'quota_unavailable'
+  | 'network'
   | 'unknown';
 
 /** Campos extras que o servidor manda junto com os erros de cota. */
@@ -81,6 +83,7 @@ const KNOWN_CODES: RecipeErrorCode[] = [
   'quota_exceeded',
   'cooldown',
   'quota_unavailable',
+  'network',
 ];
 
 /** Lê resets_at e retry_after_s do objeto de erro (ou do corpo), ignorando valores inválidos. */
@@ -111,6 +114,8 @@ async function extractErrorCode(error: unknown): Promise<{ code: RecipeErrorCode
       // corpo não é JSON; cai no padrão
     }
   }
+  // Sem corpo de resposta para ler: falha de transporte vira 'network'.
+  if (!context && isNetworkError(error)) return { code: 'network', message };
   return { code: 'unknown', message };
 }
 

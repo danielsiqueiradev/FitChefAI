@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { relativeDay, startOfLocalDayIso } from '../../src/domain/home';
 import {
@@ -54,7 +54,13 @@ import {
 } from '../../src/services/recipes';
 import { isCurrentUserAdmin } from '../../src/services/admin';
 import { remainingLabel } from '../../supabase/functions/_shared/ai-quota';
-import { addMissingFromRecipe } from '../../src/services/shopping';
+import { addMissingFromRecipe, shoppingErrorCode } from '../../src/services/shopping';
+import { signOut } from '../../src/services/auth';
+import { NoticeDialog, useNotice } from '../../src/components/NoticeDialog';
+import { noticeFor, type Notice, type NoticeAction, type NoticeContext } from '../../src/domain/notices';
+
+/** Mostra um pop-up de aviso; `retry` é o que "Tentar de novo" executa. */
+type Notify = (notice: Notice, retry?: () => void) => void;
 import { fontMono, fontSans } from '../../src/theme/fonts';
 
 const INK = '#070B09';
@@ -137,73 +143,31 @@ export default function RecipesScreen() {
   );
 }
 
-/** A cota zera à meia-noite de Brasília; resets_at vem como ISO. */
-function resetsAtLabel(iso: string): string | null {
-  const t = new Date(iso);
-  if (Number.isNaN(t.getTime())) return null;
-  const hm = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false }).format(t);
-  return hm === '00:00' || hm === '24:00' ? 'à meia-noite, horário de Brasília' : `às ${hm}, horário de Brasília`;
+/** Só a confirmação de sucesso fica inline. Erros e avisos vão para o pop-up (noticeFor). */
+function generateSuccessText(result: GenerateRecipesResult): string | null {
+  if (!result.ok || result.reason || result.recipes.length === 0) return null;
+  const n = result.recipes.length;
+  return `${n} ${n === 1 ? 'receita nova adicionada' : 'receitas novas adicionadas'} à sua lista.`;
 }
 
-function generateMessage(
+/** Notice de uma geração que não terminou em receitas novas, ou null se foi sucesso. */
+function generateNotice(
   result: GenerateRecipesResult,
-  craving: string | null,
-  almostMode: boolean,
-  mode: GenerationModeId = 'normal',
-): { tone: 'error' | 'warn' | 'ok'; text: string } | null {
-  if (result.ok && result.reason === 'no_expiring') {
-    return { tone: 'warn', text: 'Nada vence nos próximos 3 dias. Cadastre a validade dos itens na Despensa para usar o Vence Logo.' };
-  }
-  if (result.ok && result.reason === 'insufficient_portion_stock') {
-    return { tone: 'warn', text: 'Sua despensa não tem o suficiente de algum ingrediente para uma porção de verdade. Compre mais ou ative o Modo Quase para a IA sugerir o que falta.' };
-  }
-  if (result.ok && !result.reason && result.recipes.length === 0 && mode !== 'normal') {
-    const byMode: Record<GenerationModeId, string> = {
-      normal: '',
-      mealprep: 'A IA não conseguiu montar marmitas que fiquem prontas em até 1 hora com o que você tem. Tente menos potes ou ative o Modo Quase.',
-      macro: 'Nenhuma receita chegou perto o bastante desses números com o que você tem. Ajuste os valores ou ative o Modo Quase.',
-      quick: 'Não deu para fazer algo em 15 minutos com até 4 ingredientes. Tente outra refeição ou ative o Modo Quase.',
-      expiring: 'A IA não conseguiu usar os itens que vencem logo nas suas restrições. Tente ativar o Modo Quase.',
-    };
-    return { tone: 'warn', text: byMode[mode] };
-  }
-  if (result.ok && !result.reason && result.recipes.length === 0 && craving) {
-    return {
-      tone: 'warn',
-      text: almostMode
-        ? `Não deu para fazer ${craving} com o que você tem, nem faltando só um item. Tente outro desejo ou cadastre mais itens.`
-        : `Não deu para fazer ${craving} só com o que você tem. Ative o Modo Quase para a IA sugerir o que comprar.`,
-    };
-  }
+  ctx: NoticeContext,
+  usage: { used: number; limit: number } | null,
+): Notice | null {
   if (!result.ok) {
-    if (result.code === 'invalid_llm_output') return { tone: 'error', text: 'A IA retornou uma resposta inválida. Tente novamente.' };
-    if (result.code === 'llm_unavailable') return { tone: 'error', text: 'A IA está indisponível no momento. Tente novamente em instantes.' };
-    if (result.code === 'unauthorized') return { tone: 'error', text: 'Sessão expirada. Entre novamente.' };
-    if (result.code === 'quota_exceeded') {
-      const when = result.resetsAt ? resetsAtLabel(result.resetsAt) : null;
-      return {
-        tone: 'warn',
-        text: `Você atingiu o limite diário de gerações com IA. ${when ? `Ele volta ${when}.` : 'Ele volta amanhã.'}`,
-      };
+    const c: NoticeContext = { ...ctx, retryAfterS: result.retryAfterS };
+    if (result.code === 'quota_exceeded' && usage && result.resetsAt) {
+      c.used = usage.used;
+      c.limit = usage.limit;
+      c.resetsAt = result.resetsAt;
     }
-    if (result.code === 'cooldown') {
-      const s = result.retryAfterS;
-      return {
-        tone: 'warn',
-        text: s && s > 0 ? `Calma, a IA ainda está descansando. Espere ${Math.ceil(s)} s e tente de novo.` : 'Calma, a IA ainda está descansando. Espere alguns segundos e tente de novo.',
-      };
-    }
-    if (result.code === 'quota_unavailable') {
-      return { tone: 'error', text: 'Não foi possível conferir o seu limite de hoje. Tente novamente em instantes.' };
-    }
-    return { tone: 'error', text: 'Não foi possível gerar receitas. Tente novamente.' };
+    return noticeFor('generate', result.code, c);
   }
-  if (result.reason === 'empty_pantry') return { tone: 'warn', text: 'Sua despensa está vazia. Cadastre itens para gerar receitas.' };
-  if (result.recipes.length === 0) {
-    return { tone: 'warn', text: 'Nenhuma receita passou nas suas restrições e no seu estoque. Ative o Modo Quase ou cadastre mais itens.' };
-  }
-  const n = result.recipes.length;
-  return { tone: 'ok', text: `${n} ${n === 1 ? 'receita nova adicionada' : 'receitas novas adicionadas'} à sua lista.` };
+  if (result.reason) return noticeFor('generate', result.reason, ctx);
+  if (result.recipes.length === 0) return noticeFor('generate', 'no_recipes', ctx);
+  return null;
 }
 
 type Tone = 'primary' | 'accent' | 'base';
@@ -260,7 +224,12 @@ function GeneratePanel({
   usage = null,
   isAdmin = false,
   onAttempt,
+  notify,
+  almostSignal = 0,
 }: {
+  notify: Notify;
+  /** Muda quando um aviso pede para ligar o Modo Quase. */
+  almostSignal?: number;
   api: RecipesApi;
   sm: boolean;
   onGenerated: (recipes: SavedRecipe[]) => void;
@@ -272,7 +241,6 @@ function GeneratePanel({
   /** Chamado depois de cada tentativa, para recarregar o uso do dia. */
   onAttempt?: () => void;
 }) {
-  const router = useRouter();
   const [mealType, setMealType] = useState<MealType>('almoço');
   const [almostMode, setAlmostMode] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -282,7 +250,6 @@ function GeneratePanel({
   const [macroText, setMacroText] = useState({ protein_g: '', carbs_g: '', fat_g: '', kcal: '' });
   const [expiring, setExpiring] = useState<string[] | null>(null);
   const [fillingMacros, setFillingMacros] = useState(false);
-  const [sentMode, setSentMode] = useState<GenerationModeId>('normal');
 
   useEffect(() => {
     api.nearExpiryNames().then(setExpiring).catch(() => setExpiring([]));
@@ -316,23 +283,21 @@ function GeneratePanel({
   // Modo sugestão: null = sem desejo; 'other' = texto livre.
   const [cravingId, setCravingId] = useState<CravingId | 'other' | null>(null);
   const [customCraving, setCustomCraving] = useState('');
-  // O que foi pedido na última geração (para a mensagem não mudar se o usuário trocar a seleção depois).
-  const [sentCraving, setSentCraving] = useState<string | null>(null);
-  const [sentAlmost, setSentAlmost] = useState(false);
 
   // "Usar só o que tenho na despensa" desligado em Configurar IA: abre com o Modo Quase ligado.
   useEffect(() => {
     api.startWithAlmostMode().then(setAlmostMode).catch(() => {});
   }, [api]);
 
+  useEffect(() => {
+    if (almostSignal > 0) setAlmostMode(true);
+  }, [almostSignal]);
+
   async function generate() {
     if (!canGenerate) return;
     setBusy(true);
     setResult(null);
     const useCraving = cravingAllowed(mode);
-    setSentCraving(useCraving ? cravingName : null);
-    setSentAlmost(almostMode);
-    setSentMode(mode);
     let r: GenerateRecipesResult;
     try {
       r = await api.generate({
@@ -351,6 +316,8 @@ function GeneratePanel({
     setBusy(false);
     setResult(r);
     onAttempt?.();
+    const n = generateNotice(r, { mode, craving: useCraving ? cravingName : null, almostMode }, usage);
+    if (n) notify(n, generate);
     if (r.ok && r.recipes.length > 0) {
       const now = new Date().toISOString();
       onGenerated(
@@ -379,7 +346,8 @@ function GeneratePanel({
   const cravingText = cravingId === 'other' ? cleanCravingText(customCraving) : '';
   const cravingName =
     cravingId === 'other' ? cravingText.toLowerCase() || null : CRAVINGS.find((c) => c.id === cravingId)?.label.toLowerCase() ?? null;
-  const msg = result ? generateMessage(result, sentCraving, sentAlmost, sentMode) : null;
+  const successText = result ? generateSuccessText(result) : null;
+  const failed = !!result && !result.ok && result.code !== 'quota_exceeded' && result.code !== 'cooldown';
 
   // Atalho de um clique (ex.: "Vence logo" vindo da Despensa): gera assim que os dados chegam.
   const [autoStarted, setAutoStarted] = useState(false);
@@ -614,21 +582,9 @@ function GeneratePanel({
         <Toggle value={almostMode} />
       </Pressable>
 
-      {msg && (
-        <View
-          accessibilityLiveRegion="polite"
-          className={`gap-2 rounded-2xl border p-3 ${
-            msg.tone === 'error' ? 'border-danger/40 bg-danger/10' : msg.tone === 'warn' ? 'border-warn/40 bg-warn-soft' : 'border-mint/30 bg-ink/40'
-          }`}
-        >
-          <Text className={`text-sm ${msg.tone === 'error' ? 'text-danger' : msg.tone === 'warn' ? 'text-warn' : 'text-mint'} ${fontSans}`}>
-            {msg.text}
-          </Text>
-          {result && result.ok && result.reason === 'empty_pantry' && (
-            <Pressable accessibilityRole="link" onPress={() => router.navigate({ pathname: '/pantry', params: { add: '1' } })}>
-              <Text className={`text-sm font-semibold text-fg underline ${fontSans}`}>Cadastrar itens</Text>
-            </Pressable>
-          )}
+      {successText && (
+        <View accessibilityLiveRegion="polite" className="gap-2 rounded-2xl border border-mint/30 bg-ink/40 p-3">
+          <Text className={`text-sm text-mint ${fontSans}`}>{successText}</Text>
         </View>
       )}
 
@@ -653,7 +609,7 @@ function GeneratePanel({
           <Text className={`font-semibold text-ink ${fontSans}`}>
             {busy
               ? 'A IA está cozinhando…'
-              : msg?.tone === 'error'
+              : failed
                 ? 'Tentar novamente'
                 : mode === 'mealprep'
                   ? `Montar ${days} marmitas`
@@ -810,7 +766,9 @@ function SwapPanel({
   api,
   onClose,
   onApplied,
+  notify,
 }: {
+  notify: Notify;
   r: SavedRecipe;
   index: number;
   api: RecipesApi;
@@ -820,19 +778,19 @@ function SwapPanel({
   const [loading, setLoading] = useState(true);
   const [result, setResult] = useState<SubstituteResult | null>(null);
   const [applying, setApplying] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    let res: SubstituteResult;
     try {
-      setResult(await api.suggestSubstitutes(r.id, index));
-    } catch {
-      setResult({ ok: false, code: 'unknown', message: 'Não foi possível buscar trocas. Tente de novo.' });
-    } finally {
-      setLoading(false);
+      res = await api.suggestSubstitutes(r.id, index);
+    } catch (e) {
+      res = { ok: false, code: shoppingErrorCode(e), message: '' };
     }
-  }, [api, r.id, index]);
+    setResult(res);
+    setLoading(false);
+    if (!res.ok) notify(noticeFor('substitute', res.code, { retryAfterS: res.retryAfterS }), load);
+  }, [api, r.id, index, notify]);
 
   useEffect(() => {
     load();
@@ -841,11 +799,10 @@ function SwapPanel({
   async function apply(s: Substitute, i: number) {
     if (applying !== null) return;
     setApplying(i);
-    setError(null);
     try {
       onApplied(await api.applySubstitute(r, index, s));
-    } catch {
-      setError('Não foi possível aplicar a troca. Tente de novo.');
+    } catch (e) {
+      notify(noticeFor('substitute', shoppingErrorCode(e)), () => apply(s, i));
       setApplying(null);
     }
   }
@@ -861,7 +818,6 @@ function SwapPanel({
       {loading && <ActivityIndicator color={MINT} />}
       {!loading && result && !result.ok && (
         <View className="gap-2">
-          <Text className={`text-sm text-danger ${fontSans}`}>{result.message || 'Não foi possível buscar trocas.'}</Text>
           <Pressable accessibilityRole="button" onPress={load} className="h-10 items-center justify-center rounded-xl border border-line">
             <Text className={`text-sm font-semibold text-fg ${fontSans}`}>Tentar de novo</Text>
           </Pressable>
@@ -895,12 +851,21 @@ function SwapPanel({
             </Text>
           </Pressable>
         ))}
-      {error && <Text className={`text-sm text-danger ${fontSans}`}>{error}</Text>}
     </View>
   );
 }
 
-function RatingBox({ r, api, onRated }: { r: SavedRecipe; api: RecipesApi; onRated: (stars: number, review: string | null) => void }) {
+function RatingBox({
+  r,
+  api,
+  onRated,
+  notify,
+}: {
+  r: SavedRecipe;
+  api: RecipesApi;
+  onRated: (stars: number, review: string | null) => void;
+  notify: Notify;
+}) {
   const [stars, setStars] = useState(r.rating ?? 0);
   const [review, setReview] = useState(r.review ?? '');
   const [busy, setBusy] = useState(false);
@@ -919,8 +884,8 @@ function RatingBox({ r, api, onRated }: { r: SavedRecipe; api: RecipesApi; onRat
       await api.rate(r.id, v.stars, v.review);
       onRated(v.stars, v.review);
       setMsg({ ok: true, text: v.stars >= 4 ? 'Avaliação salva. Ela sobe no topo das salvas.' : 'Avaliação salva.' });
-    } catch {
-      setMsg({ ok: false, text: 'Não foi possível salvar a avaliação. Tente de novo.' });
+    } catch (e) {
+      notify(noticeFor('rating', shoppingErrorCode(e)), save);
     } finally {
       setBusy(false);
     }
@@ -987,7 +952,9 @@ function CookButton({
   api,
   servings,
   onCooked,
+  notify,
 }: {
+  notify: Notify;
   r: SavedRecipe;
   api: RecipesApi;
   servings: number;
@@ -1038,16 +1005,14 @@ function CookButton({
     setBusy(false);
     setResult(res);
     if (res.ok) onCooked(res.summary.cooked_at || new Date().toISOString());
-    else if (res.code === 'already_cooked') onCooked(new Date().toISOString());
+    else {
+      notify(noticeFor('consume', res.code, { item: res.item }), cook);
+      if (res.code === 'already_cooked') onCooked(new Date().toISOString());
+    }
   }
 
   return (
     <View className="gap-2">
-      {result && !result.ok && (
-        <Text accessibilityLiveRegion="polite" className={`text-sm text-danger ${fontSans}`}>
-          {result.message}
-        </Text>
-      )}
       <Pressable
         accessibilityRole="button"
         accessibilityHint="Desconta os ingredientes da despensa e soma os macros ao seu dia"
@@ -1073,7 +1038,9 @@ function Detail({
   onCooked,
   onRated,
   onSubstituted,
+  notify,
 }: {
+  notify: Notify;
   r: SavedRecipe;
   api: RecipesApi;
   onClose: () => void;
@@ -1091,7 +1058,7 @@ function Detail({
   const factor = scaleFactor(base, servings);
   const isMealPrep = r.generation_mode === 'mealprep' && servings > 1;
   const missingCount = r.ingredients.filter(isMissing).length;
-  const cookButton = <CookButton r={r} api={api} servings={servings} onCooked={onCooked} />;
+  const cookButton = <CookButton r={r} api={api} servings={servings} onCooked={onCooked} notify={notify} />;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View className="flex-1 items-center justify-center p-4" style={{ backgroundColor: 'rgba(7,11,9,0.75)' }}>
@@ -1198,6 +1165,7 @@ function Detail({
                     r={r}
                     index={idx}
                     api={api}
+                    notify={notify}
                     onClose={() => setSwapIdx(null)}
                     onApplied={(next) => {
                       setSwapIdx(null);
@@ -1239,7 +1207,7 @@ function Detail({
 
             {cookButton}
 
-            {r.cooked_at && <RatingBox r={r} api={api} onRated={onRated} />}
+            {r.cooked_at && <RatingBox r={r} api={api} onRated={onRated} notify={notify} />}
           </ScrollView>
         </View>
       </View>
@@ -1281,6 +1249,46 @@ export function RecipesView({
   const [usage, setUsage] = useState<{ used: number; limit: number; remaining: number } | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const now = new Date();
+  const router = useRouter();
+  const { notice, show, close } = useNotice();
+  const retryRef = useRef<(() => void) | null>(null);
+  const [almostSignal, setAlmostSignal] = useState(0);
+
+  const notify = useCallback<Notify>(
+    (n, retry) => {
+      retryRef.current = retry ?? null;
+      show(n);
+    },
+    [show],
+  );
+
+  function handleAction(action: NoticeAction) {
+    close();
+    switch (action.kind) {
+      case 'retry': {
+        const retry = retryRef.current;
+        if (retry) setTimeout(retry, 0);
+        break;
+      }
+      case 'signOut':
+        signOut()
+          .catch(() => undefined)
+          .finally(() => router.replace('/login'));
+        break;
+      case 'navigate':
+        router.navigate({ pathname: action.href as never, params: action.params as never });
+        break;
+      case 'enableAlmostMode':
+        setPanel(true);
+        setAlmostSignal((n) => n + 1);
+        break;
+      case 'showSaved':
+        setOpenId(null);
+        setQuery('');
+        setFilter('Salvas');
+        break;
+    }
+  }
 
   const loadUsage = useCallback(async () => {
     const [u, admin] = await Promise.all([api.usage().catch(() => null), api.isAdmin().catch(() => false)]);
@@ -1362,6 +1370,8 @@ export function RecipesView({
             usage={usage}
             isAdmin={isAdmin}
             onAttempt={loadUsage}
+            notify={notify}
+            almostSignal={almostSignal}
             onClose={() => setPanel(false)}
             onGenerated={(fresh) => {
               setRecipes((prev) => [...fresh, ...(prev ?? []).filter((r) => !fresh.some((f) => f.id === r.id))]);
@@ -1451,6 +1461,7 @@ export function RecipesView({
         <Detail
           r={open}
           api={api}
+          notify={notify}
           onClose={() => setOpenId(null)}
           onCooked={(at) => patch(open.id, { cooked_at: at })}
           onRated={(stars, review) => patch(open.id, { rating: stars, review })}
@@ -1461,6 +1472,7 @@ export function RecipesView({
           }}
         />
       )}
+      <NoticeDialog notice={notice} onClose={close} onAction={handleAction} />
     </View>
   );
 }
