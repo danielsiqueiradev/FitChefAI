@@ -14,7 +14,7 @@ import {
   type RecipeFilter,
   type SavedRecipe,
 } from '../../src/domain/recipes-view';
-import { ArrowRightIcon, BookmarkIcon, CheckIcon, ChefHatIcon, PlusIcon, SearchIcon, SparkIcon, StarIcon, XIcon } from '../../src/components/icons';
+import { ArrowRightIcon, BookmarkIcon, CheckIcon, ChefHatIcon, ChevronDownIcon, PlusIcon, SearchIcon, SparkIcon, StarIcon, XIcon } from '../../src/components/icons';
 import { CookingMode } from '../../src/components/CookingMode';
 import { REVIEW_MAX, scaleFactor, scaleQuantity, servingOptions, validateRating } from '../../src/domain/cooking';
 import { GLOW, GridBackground, Rise } from '../../src/components/motion';
@@ -1247,6 +1247,15 @@ export function RecipesView({
   const [searchFocused, setSearchFocused] = useState(false);
   const [panel, setPanel] = useState(startWithPanel);
   const [openId, setOpenId] = useState<string | null>(initialOpenId);
+  // Seções de refeição recolhidas (por chave do grupo). Vazio = todas abertas.
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const toggleGroup = (key: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   const [usage, setUsage] = useState<{ used: number; limit: number; remaining: number } | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const now = new Date();
@@ -1437,30 +1446,46 @@ export function RecipesView({
             </View>
           ) : visible.length > 0 ? (
             <View className="gap-8">
-              {groups.map((g) => (
-                <View key={g.key ?? '_outras'} className="gap-4">
-                  <View className="flex-row items-center gap-3">
-                    <Text accessibilityRole="header" className={`text-sm font-semibold uppercase tracking-wider text-fg/80 ${fontSans}`}>
-                      {g.label}
-                    </Text>
-                    <View className="h-px flex-1 bg-line" />
-                    <Text className={`text-xs text-muted ${fontMono}`}>{g.recipes.length}</Text>
+              {groups.map((g) => {
+                const groupKey = g.key ?? '_outras';
+                const isOpen = !collapsed.has(groupKey);
+                return (
+                  <View key={groupKey} className="gap-4">
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: isOpen }}
+                      accessibilityLabel={`${g.label}, ${g.recipes.length} ${g.recipes.length === 1 ? 'receita' : 'receitas'}`}
+                      accessibilityHint={isOpen ? 'Toque para recolher' : 'Toque para expandir'}
+                      onPress={() => toggleGroup(groupKey)}
+                      className="flex-row items-center gap-3"
+                    >
+                      <View style={{ transform: [{ rotate: isOpen ? '0deg' : '-90deg' }] }}>
+                        <ChevronDownIcon size={16} color="#8A9890" />
+                      </View>
+                      <Text accessibilityRole="header" className={`text-sm font-semibold uppercase tracking-wider text-fg/80 ${fontSans}`}>
+                        {g.label}
+                      </Text>
+                      <View className="h-px flex-1 bg-line" />
+                      <Text className={`text-xs text-muted ${fontMono}`}>{g.recipes.length}</Text>
+                    </Pressable>
+                    {isOpen && (
+                      <View className="flex-row flex-wrap gap-4" accessibilityLabel={`Receitas · ${g.label}`}>
+                        {g.recipes.map((r) => (
+                          <RecipeCard
+                            key={r.id}
+                            r={r}
+                            basis={basis}
+                            now={now}
+                            match={pantryMatch(r, pantry)}
+                            onToggleFavorite={() => toggleFavorite(r)}
+                            onOpen={() => setOpenId(r.id)}
+                          />
+                        ))}
+                      </View>
+                    )}
                   </View>
-                  <View className="flex-row flex-wrap gap-4" accessibilityLabel={`Receitas · ${g.label}`}>
-                    {g.recipes.map((r) => (
-                      <RecipeCard
-                        key={r.id}
-                        r={r}
-                        basis={basis}
-                        now={now}
-                        match={pantryMatch(r, pantry)}
-                        onToggleFavorite={() => toggleFavorite(r)}
-                        onOpen={() => setOpenId(r.id)}
-                      />
-                    ))}
-                  </View>
-                </View>
-              ))}
+                );
+              })}
             </View>
           ) : (
             <View className="rounded-2xl border border-dashed border-line p-8">
