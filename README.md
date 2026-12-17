@@ -78,6 +78,17 @@ O modo fica gravado na receita (`generation_mode`) e vira etiqueta no card. A li
 - Itens que chegam a zero são arquivados. Se o estoque não for suficiente, nada é alterado.
 - Mostra os macros consumidos e o estoque atualizado.
 
+### Lista de Compras Automática
+
+- No detalhe de uma receita do Modo Quase, o botão **Jogar o que falta na lista** envia os ingredientes faltantes (sem os básicos) para a lista de compras. Itens que já estão na lista não são duplicados.
+- A tela **/shopping** mostra a lista, com marcação de itens comprados.
+- **Guardar na despensa** move os itens comprados para a despensa e os tira da lista.
+
+### Substituição Inteligente
+
+- No detalhe da receita, toque num ingrediente e depois em **Trocar**. O app mostra até 3 trocas com itens da sua despensa.
+- O servidor valida cada troca (estoque, unidades e restrições) para não quebrar os macros da receita. Ao escolher uma opção, a receita salva é atualizada com o novo ingrediente e os novos macros.
+
 ### Tela inicial
 - Saudação pelo horário e data do dia.
 - Quanto falta de kcal e proteína para a meta, calculado a partir das receitas marcadas como feitas hoje.

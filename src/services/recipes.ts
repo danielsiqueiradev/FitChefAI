@@ -1,6 +1,7 @@
 import type { ListIngredient, RecipeMacros, SavedRecipe } from '../domain/recipes-view';
 import type { Unit } from '../domain/types';
 import type { GenerationModeId, MacroTarget } from '../../supabase/functions/_shared/generation-modes';
+import { applySubstituteToRecipe, type Substitute } from '../../supabase/functions/_shared/substitution';
 import { supabase } from './supabase';
 
 export const MEAL_TYPES = [
@@ -195,4 +196,34 @@ export async function rateRecipe(id: string, stars: number, review: string | nul
     .update({ rating: stars, review, rated_at: new Date().toISOString() })
     .eq('id', id);
   if (error) throw new Error(error.message);
+}
+
+export type { Substitute };
+
+export type SubstituteResult =
+  | { ok: true; substitutes: Substitute[]; reason?: 'no_candidates' }
+  | { ok: false; code: RecipeErrorCode; message: string };
+
+/** "Não tenho / Não quero esse": até 3 trocas com itens da despensa, já validadas no servidor. */
+export async function suggestSubstitutes(recipeId: string, ingredientIndex: number): Promise<SubstituteResult> {
+  const { data, error } = await supabase.functions.invoke('suggest-substitute', {
+    body: { recipe_id: recipeId, ingredient_index: ingredientIndex },
+  });
+  if (error) return { ok: false, ...(await extractErrorCode(error)) };
+  if (data?.error?.code) {
+    const code = KNOWN_CODES.includes(data.error.code) ? data.error.code : 'unknown';
+    return { ok: false, code, message: data.error.message ?? '' };
+  }
+  return { ok: true, substitutes: Array.isArray(data?.substitutes) ? data.substitutes : [], reason: data?.reason };
+}
+
+/** Grava a troca na receita: o ingrediente vira o item da despensa e os macros passam a ser os novos. */
+export async function applySubstitute(recipe: SavedRecipe, ingredientIndex: number, s: Substitute): Promise<SavedRecipe> {
+  const next = applySubstituteToRecipe(recipe, ingredientIndex, s);
+  const { error } = await supabase
+    .from('generated_recipes')
+    .update({ ingredients_used: next.ingredients, macros: next.macros })
+    .eq('id', recipe.id);
+  if (error) throw new Error(error.message);
+  return next;
 }

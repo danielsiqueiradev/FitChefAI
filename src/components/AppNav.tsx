@@ -12,7 +12,7 @@ type TopBarProps = {
 };
 
 /** Telas que já usam o tema escuro dos novos designs. As demais continuam claras. */
-const DARK_PATHS = ['/', '/pantry', '/profile', '/ai-settings', '/recipes'];
+const DARK_PATHS = ['/', '/pantry', '/profile', '/ai-settings', '/recipes', '/shopping'];
 export const isDarkPath = (pathname: string) => DARK_PATHS.includes(pathname);
 
 /** Barra superior: Voltar, título da tela e atalho para o Início. */
@@ -78,7 +78,13 @@ type NavItem = {
 
 const ITEMS: NavItem[] = [
   { href: '/', label: 'Início', Icon: ({ color }) => <HomeIcon color={color} />, match: (p) => p === '/' },
-  { href: '/pantry', label: 'Despensa', Icon: ({ color }) => <PantryIcon color={color} />, match: (p) => p.startsWith('/pantry') },
+  {
+    href: '/pantry',
+    label: 'Despensa',
+    Icon: ({ color }) => <PantryIcon color={color} />,
+    // A lista de compras faz parte da Despensa.
+    match: (p) => p.startsWith('/pantry') || p.startsWith('/shopping'),
+  },
   { href: '/recipes', label: 'Receitas', Icon: ({ color }) => <BookIcon color={color} />, match: (p) => p.startsWith('/recipes') },
   { href: '/profile', label: 'Perfil', Icon: ({ color }) => <UserIcon color={color} />, match: (p) => p.startsWith('/profile') },
 ];

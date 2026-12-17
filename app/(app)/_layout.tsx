@@ -8,6 +8,7 @@ const TITLES: Record<string, string> = {
   recipes: 'Receitas',
   profile: 'Perfil',
   'ai-settings': 'Configurar IA',
+  shopping: 'Lista de compras',
   'admin-ai': 'Chave da IA',
 };
 

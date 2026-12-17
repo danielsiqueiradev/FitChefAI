@@ -43,10 +43,15 @@ import {
   listRecipes,
   rateRecipe,
   setFavorite,
+  suggestSubstitutes,
+  applySubstitute,
   type GenerateRecipesParams,
   type GenerateRecipesResult,
   type MealType,
+  type Substitute,
+  type SubstituteResult,
 } from '../../src/services/recipes';
+import { addMissingFromRecipe } from '../../src/services/shopping';
 import { fontMono, fontSans } from '../../src/theme/fonts';
 
 const INK = '#070B09';
@@ -61,6 +66,14 @@ export interface RecipesApi {
   generate(params: GenerateRecipesParams): Promise<GenerateRecipesResult>;
   consume(id: string, servings?: number): Promise<ConsumeResult>;
   rate(id: string, stars: number, review: string | null): Promise<void>;
+  addMissingToList(
+    recipeId: string,
+    ingredients: SavedRecipe['ingredients'],
+  ): Promise<{ added: number; alreadyThere: number }>;
+  /** Até 3 trocas para um ingrediente, com itens da despensa, sem quebrar os macros. */
+  suggestSubstitutes(recipeId: string, ingredientIndex: number): Promise<SubstituteResult>;
+  /** Aplica a troca escolhida na receita salva. */
+  applySubstitute(recipe: SavedRecipe, ingredientIndex: number, s: Substitute): Promise<SavedRecipe>;
   startWithAlmostMode(): Promise<boolean>;
   /** Nomes dos itens da despensa que vencem em até 3 dias (modo Vence Logo). */
   nearExpiryNames(): Promise<string[]>;
@@ -75,6 +88,9 @@ const supabaseApi: RecipesApi = {
   generate: generateRecipes,
   consume: consumeRecipe,
   rate: rateRecipe,
+  addMissingToList: addMissingFromRecipe,
+  suggestSubstitutes,
+  applySubstitute,
   startWithAlmostMode: () => getAiPreferences().then((p) => !p.only_pantry),
   async nearExpiryNames() {
     const r = await listActivePantry();
@@ -674,6 +690,161 @@ function RecipeCard({
   );
 }
 
+/** "Jogar o que falta na lista": manda os itens faltantes (Modo Quase) para a lista de compras. */
+function ShoppingButton({ r, api, missing }: { r: SavedRecipe; api: RecipesApi; missing: number }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function add() {
+    setBusy(true);
+    setError(null);
+    try {
+      const { added, alreadyThere } = await api.addMissingToList(r.id, r.ingredients);
+      setDone(
+        added === 0
+          ? 'Esses itens já estavam na sua lista.'
+          : `${added} ${added === 1 ? 'item foi' : 'itens foram'} para a lista${alreadyThere > 0 ? ` (${alreadyThere} já estava${alreadyThere > 1 ? 'm' : ''} lá)` : ''}.`,
+      );
+    } catch {
+      setError('Não foi possível adicionar à lista. Tente de novo.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (done) {
+    return (
+      <View accessibilityLiveRegion="polite" className="flex-row flex-wrap items-center justify-between gap-2 rounded-2xl border border-warn/40 bg-warn-soft p-4">
+        <Text className={`min-w-0 flex-1 text-sm text-warn ${fontSans}`}>{done}</Text>
+        <Pressable accessibilityRole="link" onPress={() => router.navigate('/shopping')}>
+          <Text className={`text-sm font-semibold text-fg underline ${fontSans}`}>Ver lista</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <View className="gap-2">
+      {error && <Text className={`text-sm text-danger ${fontSans}`}>{error}</Text>}
+      <Pressable
+        accessibilityRole="button"
+        disabled={busy}
+        onPress={add}
+        className="h-12 flex-row items-center justify-center gap-2 rounded-2xl border border-warn/40 bg-warn-soft px-6"
+      >
+        {busy ? <ActivityIndicator color="#FFB84D" /> : <PlusIcon size={16} color="#FFB84D" />}
+        <Text className={`font-semibold text-warn ${fontSans}`}>
+          Jogar o que falta na lista ({missing} {missing === 1 ? 'item' : 'itens'})
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function signed(n: number): string {
+  const v = Math.round(n);
+  return v > 0 ? `+${v}` : `${v}`;
+}
+
+/** "Trocar": até 3 opções da despensa, já validadas no servidor, sem quebrar os macros. */
+function SwapPanel({
+  r,
+  index,
+  api,
+  onClose,
+  onApplied,
+}: {
+  r: SavedRecipe;
+  index: number;
+  api: RecipesApi;
+  onClose: () => void;
+  onApplied: (next: SavedRecipe) => void;
+}) {
+  const [loading, setLoading] = useState(true);
+  const [result, setResult] = useState<SubstituteResult | null>(null);
+  const [applying, setApplying] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setResult(await api.suggestSubstitutes(r.id, index));
+    } catch {
+      setResult({ ok: false, code: 'unknown', message: 'Não foi possível buscar trocas. Tente de novo.' });
+    } finally {
+      setLoading(false);
+    }
+  }, [api, r.id, index]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function apply(s: Substitute, i: number) {
+    if (applying !== null) return;
+    setApplying(i);
+    setError(null);
+    try {
+      onApplied(await api.applySubstitute(r, index, s));
+    } catch {
+      setError('Não foi possível aplicar a troca. Tente de novo.');
+      setApplying(null);
+    }
+  }
+
+  return (
+    <View className="mt-2 gap-2 rounded-xl border border-line bg-surface p-3">
+      <View className="flex-row items-center justify-between">
+        <Text className={`text-sm font-semibold text-fg ${fontSans}`}>Trocar por algo da despensa</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Fechar trocas" onPress={onClose} hitSlop={8}>
+          <XIcon size={16} color={MUTED} />
+        </Pressable>
+      </View>
+      {loading && <ActivityIndicator color={MINT} />}
+      {!loading && result && !result.ok && (
+        <View className="gap-2">
+          <Text className={`text-sm text-danger ${fontSans}`}>{result.message || 'Não foi possível buscar trocas.'}</Text>
+          <Pressable accessibilityRole="button" onPress={load} className="h-10 items-center justify-center rounded-xl border border-line">
+            <Text className={`text-sm font-semibold text-fg ${fontSans}`}>Tentar de novo</Text>
+          </Pressable>
+        </View>
+      )}
+      {!loading && result && result.ok && result.substitutes.length === 0 && (
+        <Text className={`text-sm text-muted ${fontSans}`}>Nenhum item da sua despensa serve para essa troca.</Text>
+      )}
+      {!loading &&
+        result &&
+        result.ok &&
+        result.substitutes.map((s, i) => (
+          <Pressable
+            key={s.pantry_item_id}
+            accessibilityRole="button"
+            disabled={applying !== null}
+            onPress={() => apply(s, i)}
+            className="gap-1 rounded-xl border border-line p-3"
+          >
+            <View className="flex-row items-center justify-between gap-2">
+              <Text className={`min-w-0 flex-1 text-sm font-semibold text-fg ${fontSans}`}>{s.name}</Text>
+              {applying === i ? (
+                <ActivityIndicator color={MINT} />
+              ) : (
+                <Text className={`text-sm text-fg ${fontMono}`}>{ingredientAmount({ quantity: s.quantity, unit: s.unit })}</Text>
+              )}
+            </View>
+            <Text className={`text-xs text-muted ${fontSans}`}>{s.reason}</Text>
+            <Text className={`text-xs text-muted ${fontMono}`}>
+              {signed(s.macros.kcal - r.macros.kcal)} kcal · {signed(s.macros.protein_g - r.macros.protein_g)}g prot
+            </Text>
+          </Pressable>
+        ))}
+      {error && <Text className={`text-sm text-danger ${fontSans}`}>{error}</Text>}
+    </View>
+  );
+}
+
 function RatingBox({ r, api, onRated }: { r: SavedRecipe; api: RecipesApi; onRated: (stars: number, review: string | null) => void }) {
   const [stars, setStars] = useState(r.rating ?? 0);
   const [review, setReview] = useState(r.review ?? '');
@@ -846,13 +1017,17 @@ function Detail({
   onClose,
   onCooked,
   onRated,
+  onSubstituted,
 }: {
   r: SavedRecipe;
   api: RecipesApi;
   onClose: () => void;
   onCooked: (cookedAt: string) => void;
   onRated: (stars: number, review: string | null) => void;
+  onSubstituted: (next: SavedRecipe) => void;
 }) {
+  // Substituição Inteligente: índice do ingrediente com o painel "Trocar" aberto.
+  const [swapIdx, setSwapIdx] = useState<number | null>(null);
   const isMissing = (i: SavedRecipe['ingredients'][number]) => !i.in_stock && !i.is_staple;
   const base = r.servings && r.servings > 0 ? r.servings : 1;
   // Rendimento dinâmico: escolhe quantas porções fazer; as quantidades e a baixa acompanham.
@@ -860,6 +1035,7 @@ function Detail({
   const [cooking, setCooking] = useState(false);
   const factor = scaleFactor(base, servings);
   const isMealPrep = r.generation_mode === 'mealprep' && servings > 1;
+  const missingCount = r.ingredients.filter(isMissing).length;
   const cookButton = <CookButton r={r} api={api} servings={servings} onCooked={onCooked} />;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
@@ -926,9 +1102,12 @@ function Detail({
               <Text accessibilityRole="header" className={`text-sm font-medium text-fg/80 ${fontSans}`}>
                 Ingredientes
               </Text>
+              {!r.cooked_at && r.ingredients.some((i) => !i.is_staple) && (
+                <Text className={`-mt-1 text-xs text-muted ${fontSans}`}>Não tem ou não quer algum? Toque em "Trocar".</Text>
+              )}
               {r.ingredients.map((i, idx) => (
+                <View key={`${i.name}-${idx}`} className="gap-2">
                 <View
-                  key={`${i.name}-${idx}`}
                   className={`flex-row items-center gap-3 rounded-xl border px-4 py-3 ${isMissing(i) ? 'border-warn/40 bg-warn-soft' : 'border-line bg-surface'}`}
                 >
                   <View className={`h-1.5 w-1.5 rounded-full ${isMissing(i) ? 'bg-warn' : 'bg-mint'}`} />
@@ -946,6 +1125,31 @@ function Detail({
                       </Text>
                     )}
                   </View>
+                  {!r.cooked_at && !i.is_staple && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Trocar ${i.name}`}
+                      accessibilityState={{ expanded: swapIdx === idx }}
+                      onPress={() => setSwapIdx(swapIdx === idx ? null : idx)}
+                      hitSlop={6}
+                      className={`h-8 items-center justify-center rounded-lg border px-2.5 ${swapIdx === idx ? 'border-mint/60 bg-mint-soft' : 'border-line'}`}
+                    >
+                      <Text className={`text-xs font-medium ${swapIdx === idx ? 'text-mint' : 'text-muted'} ${fontSans}`}>Trocar</Text>
+                    </Pressable>
+                  )}
+                </View>
+                {swapIdx === idx && (
+                  <SwapPanel
+                    r={r}
+                    index={idx}
+                    api={api}
+                    onClose={() => setSwapIdx(null)}
+                    onApplied={(next) => {
+                      setSwapIdx(null);
+                      onSubstituted(next);
+                    }}
+                  />
+                )}
                 </View>
               ))}
             </View>
@@ -963,6 +1167,8 @@ function Detail({
                 </View>
               ))}
             </View>
+
+            {missingCount > 0 && <ShoppingButton r={r} api={api} missing={missingCount} />}
 
             {!r.cooked_at && r.instructions.length > 0 && (
               <Pressable
@@ -1181,6 +1387,11 @@ export function RecipesView({
           onClose={() => setOpenId(null)}
           onCooked={(at) => patch(open.id, { cooked_at: at })}
           onRated={(stars, review) => patch(open.id, { rating: stars, review })}
+          onSubstituted={(next) => {
+            patch(open.id, { ingredients: next.ingredients, macros: next.macros });
+            // O item trocado veio da despensa: passa a contar como "na despensa".
+            api.pantryIds().then(setPantry).catch(() => undefined);
+          }}
         />
       )}
     </View>

@@ -13,7 +13,7 @@ import {
   parseExpiryInput,
   parseQuantity,
 } from '../../src/domain/pantry-view';
-import { ChevronDownIcon, PencilIcon, PlusIcon, SearchIcon, SparkIcon, TrashIcon, XIcon } from '../../src/components/icons';
+import { BookIcon, ChevronDownIcon, PencilIcon, PlusIcon, SearchIcon, SparkIcon, TrashIcon, XIcon } from '../../src/components/icons';
 import { GLOW, GridBackground, Rise } from '../../src/components/motion';
 import {
   createPantryItem,
@@ -413,16 +413,27 @@ export function PantryView({ api, startWithForm = false, today = new Date() }: {
               {count === 1 ? 'ingrediente pronto' : 'ingredientes prontos'} para a IA usar.
             </Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: form === 'new' }}
-            onPress={() => setForm((f) => (f === 'new' ? null : 'new'))}
-            className="h-12 flex-row items-center justify-center gap-2 rounded-2xl bg-mint px-5 active:opacity-90"
-            style={GLOW}
-          >
-            <PlusIcon color={INK} />
-            <Text className={`font-semibold text-ink ${fontSans}`}>Adicionar item</Text>
-          </Pressable>
+          <View className="flex-row flex-wrap gap-2">
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="Abrir lista de compras"
+              onPress={() => router.navigate('/shopping')}
+              className="h-12 flex-row items-center justify-center gap-2 rounded-2xl border border-line px-4 hover:border-mint/40"
+            >
+              <BookIcon size={18} color={MINT} />
+              <Text className={`font-medium text-fg ${fontSans}`}>Lista de compras</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: form === 'new' }}
+              onPress={() => setForm((f) => (f === 'new' ? null : 'new'))}
+              className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-mint px-5 active:opacity-90"
+              style={GLOW}
+            >
+              <PlusIcon color={INK} />
+              <Text className={`font-semibold text-ink ${fontSans}`}>Adicionar item</Text>
+            </Pressable>
+          </View>
         </Rise>
 
         {form && (
