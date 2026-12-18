@@ -34,6 +34,7 @@ Aplicativo de despensa e nutrição fitness. Você cadastra o que tem em casa e 
 - Aba própria com o seu consumo por dia: as receitas marcadas como feitas aparecem agrupadas pela data em que foram cozinhadas, da mais recente para a mais antiga.
 - Cada card de receita tem um **"x" para excluir** a receita num toque. Vale nas telas de Receitas e Diário.
 - Cada dia traz o total de macros (kcal, proteína, carboidrato e gordura) somado das receitas feitas naquele dia, e a seção abre e fecha na setinha.
+- **Dicas de suplemento**: a partir do que falta das metas de hoje, o Diário sugere suplementos (whey/caseína para proteína, carbo rápido ou aveia, gordura boa, e creatina como dica fixa) com a dose aproximada. São dicas informativas, não substituem nutricionista.
 
 ### Geração de receitas com IA
 - Nove tipos de refeição: café da manhã, colação, almoço, lanche, jantar, ceia, pré-treino, pós-treino e sobremesa. A colação é a refeição leve entre o café da manhã e o almoço, e a ceia é o lanche leve após o jantar. Em sobremesa, a IA cria doces fitness (porção pequena, pouco açúcar e mais proteína quando possível) e nunca sugere prato salgado.

@@ -6,7 +6,10 @@ import { GridBackground, Rise } from '../../src/components/motion';
 import { RecipeCard } from '../../src/components/RecipeCard';
 import { startOfLocalDayIso } from '../../src/domain/home';
 import { groupByCookedDay, pantryMatch, sumMacros, type SavedRecipe } from '../../src/domain/recipes-view';
+import { supplementTips, SUPPLEMENT_DISCLAIMER } from '../../src/domain/supplements';
 import { activePantryIds, deleteRecipe, listRecipes, setFavorite } from '../../src/services/recipes';
+import { getProfile } from '../../src/services/profile';
+import type { NutritionProfileInput } from '../../src/domain';
 import { fontMono, fontSans } from '../../src/theme/fonts';
 
 const MINT = '#34E5A0';
@@ -43,6 +46,7 @@ export default function DiarioScreen() {
   const router = useRouter();
   const [recipes, setRecipes] = useState<SavedRecipe[] | null>(null);
   const [pantry, setPantry] = useState<Set<string>>(new Set());
+  const [profile, setProfile] = useState<NutritionProfileInput | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const now = new Date();
@@ -57,9 +61,14 @@ export default function DiarioScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [list, ids] = await Promise.all([listRecipes(), activePantryIds().catch(() => new Set<string>())]);
+      const [list, ids, prof] = await Promise.all([
+        listRecipes(),
+        activePantryIds().catch(() => new Set<string>()),
+        getProfile().catch(() => null),
+      ]);
       setRecipes(list);
       setPantry(ids);
+      setProfile(prof);
       setError(null);
     } catch {
       setRecipes((prev) => prev ?? []);
@@ -80,6 +89,20 @@ export default function DiarioScreen() {
     const list = cooked.filter((r) => new Date(r.cooked_at as string).getTime() >= start);
     return list.length > 0 ? sumMacros(list) : null;
   }, [cooked, now]);
+
+  // Dicas de suplemento a partir do que falta das metas de hoje (nunca negativo).
+  const tips = useMemo(() => {
+    const p = profile;
+    if (!p || !(p.daily_kcal_target > 0)) return [];
+    const eaten = today ?? { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 };
+    const left = (target: number, done: number) => Math.max(0, Math.round(target - done));
+    return supplementTips({
+      kcal: left(p.daily_kcal_target, eaten.kcal),
+      protein_g: left(p.protein_target_g, eaten.protein_g),
+      carbs_g: left(p.carbs_target_g, eaten.carbs_g),
+      fat_g: left(p.fat_target_g, eaten.fat_g),
+    });
+  }, [profile, today]);
 
   async function toggleFavorite(r: SavedRecipe) {
     const next = !r.is_favorite;
@@ -121,6 +144,25 @@ export default function DiarioScreen() {
             <View accessibilityLabel="Total de hoje" className="gap-2 rounded-2xl border border-mint/30 bg-mint-soft p-4">
               <Text className={`text-xs font-semibold uppercase tracking-wider text-fg/80 ${fontSans}`}>Hoje</Text>
               <TotalsRow totals={today} />
+            </View>
+          )}
+          {tips.length > 0 && (
+            <View accessibilityLabel="Dicas de suplemento" className="gap-3 rounded-2xl border border-line bg-surface p-4">
+              <Text accessibilityRole="header" className={`text-sm font-semibold text-fg ${fontSans}`}>
+                Dicas de suplemento
+              </Text>
+              {tips.map((t) => (
+                <View key={t.id} className="flex-row gap-3">
+                  <View className="mt-2 h-1.5 w-1.5 rounded-full bg-mint" />
+                  <View className="min-w-0 flex-1 gap-0.5">
+                    <Text className={`text-sm font-medium text-fg ${fontSans}`}>
+                      {t.name} · <Text className="text-mint">{t.dose}</Text>
+                    </Text>
+                    <Text className={`text-xs leading-relaxed text-muted ${fontSans}`}>{t.reason}</Text>
+                  </View>
+                </View>
+              ))}
+              <Text className={`text-[11px] leading-relaxed text-muted ${fontSans}`}>{SUPPLEMENT_DISCLAIMER}</Text>
             </View>
           )}
         </Rise>
