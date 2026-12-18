@@ -14,7 +14,7 @@ import {
 import { BookIcon, ChefHatIcon, LogOutIcon, PantryIcon, SlidersIcon, SparkIcon, UserIcon } from '../../src/components/icons';
 import { GLOW, GridBackground, Rise } from '../../src/components/motion';
 import { signOut } from '../../src/services/auth';
-import { getHomeData, type HomeData } from '../../src/services/home';
+import { getHomeIdentity, getHomeStats, type HomeData, type HomeIdentity, type HomeStats } from '../../src/services/home';
 import { fontMono, fontSans } from '../../src/theme/fonts';
 
 const INK = '#070B09';
@@ -158,25 +158,44 @@ function Summary({ data }: { data: HomeData }) {
   );
 }
 
+const EMPTY_STATS: HomeStats = {
+  consumedToday: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
+  pantryCount: 0,
+  nearExpiryCount: 0,
+  recipesCount: 0,
+  lastRecipe: null,
+};
+
 export default function Home() {
-  const [data, setData] = useState<HomeData | null>(null);
+  const [identity, setIdentity] = useState<HomeIdentity | null>(null);
+  const [stats, setStats] = useState<HomeStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const now = new Date();
 
   // Recarrega ao voltar para a tela (ex.: depois de "Fiz essa receita").
+  // A identidade aparece na hora; as contagens chegam depois, sem travar a tela.
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      getHomeData()
-        .then((d) => active && (setData(d), setError(null)))
+      setError(null);
+      getHomeIdentity()
+        .then((d) => active && setIdentity(d))
         .catch(() => active && setError('Não foi possível carregar seus dados. Puxe para atualizar ou tente de novo.'));
+      getHomeStats(now)
+        .then((s) => active && setStats(s))
+        .catch(() => {
+          // As contagens são secundárias: se falharem, a tela ainda abre com zeros.
+          if (active) setStats(EMPTY_STATS);
+        });
       return () => {
         active = false;
       };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
   );
 
-  if (!data) {
+  // Só esperamos a identidade (rápida) para desenhar. As contagens entram como placeholder.
+  if (!identity) {
     return (
       <View className="flex-1 bg-ink">
         <Header initial={avatarInitial(null, null)} />
@@ -191,11 +210,12 @@ export default function Home() {
     );
   }
 
-  return <HomeView data={data} now={now} error={error} />;
+  const data: HomeData = { ...identity, ...(stats ?? EMPTY_STATS) };
+  return <HomeView data={data} now={now} error={error} statsLoading={stats === null} />;
 }
 
 /** Parte visual da tela inicial: recebe os dados prontos e não faz consultas. */
-export function HomeView({ data, now, error }: { data: HomeData; now: Date; error?: string | null }) {
+export function HomeView({ data, now, error, statsLoading = false }: { data: HomeData; now: Date; error?: string | null; statsLoading?: boolean }) {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const md = width >= 768;
@@ -209,8 +229,9 @@ export function HomeView({ data, now, error }: { data: HomeData; now: Date; erro
       href: '/pantry' as Href,
       icon: <PantryIcon />,
       title: 'Despensa',
-      subtitle:
-        data.pantryCount === 0
+      subtitle: statsLoading
+        ? '…'
+        : data.pantryCount === 0
           ? 'Vazia'
           : `${data.pantryCount} ${data.pantryCount === 1 ? 'item' : 'itens'}${
               data.nearExpiryCount > 0 ? ` · ${data.nearExpiryCount} vencendo` : ''
@@ -220,7 +241,7 @@ export function HomeView({ data, now, error }: { data: HomeData; now: Date; erro
       href: '/recipes' as Href,
       icon: <BookIcon />,
       title: 'Receitas',
-      subtitle: data.recipesCount === 0 ? 'Nenhuma ainda' : `${data.recipesCount} ${data.recipesCount === 1 ? 'gerada' : 'geradas'}`,
+      subtitle: statsLoading ? '…' : data.recipesCount === 0 ? 'Nenhuma ainda' : `${data.recipesCount} ${data.recipesCount === 1 ? 'gerada' : 'geradas'}`,
     },
     { href: '/profile' as Href, icon: <UserIcon />, title: 'Perfil', subtitle: 'Metas e restrições' },
     { href: '/ai-settings' as Href, icon: <SlidersIcon />, title: 'Configurar IA', subtitle: 'Modelo, estilo e porções' },
@@ -247,9 +268,12 @@ export function HomeView({ data, now, error }: { data: HomeData; now: Date; erro
         <Rise duration={600} delay={50}>
           <View className="rounded-3xl border border-line bg-surface p-5 md:p-6">
             <View className="flex-row items-center justify-between">
-              <Text accessibilityRole="header" className={`text-sm font-medium text-fg/80 ${fontSans}`}>
-                Macros de hoje
-              </Text>
+              <View className="flex-row items-center gap-2">
+                <Text accessibilityRole="header" className={`text-sm font-medium text-fg/80 ${fontSans}`}>
+                  Macros de hoje
+                </Text>
+                {statsLoading && <ActivityIndicator size="small" color={MUTED} />}
+              </View>
               <Text className={`text-xs text-muted ${fontMono}`}>
                 {hasTargets ? `Meta: ${formatInt(p!.daily_kcal_target)} kcal` : 'Sem meta definida'}
               </Text>
