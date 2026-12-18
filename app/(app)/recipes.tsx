@@ -259,6 +259,8 @@ function GeneratePanel({
   // Modo sugestão: null = sem desejo; 'other' = texto livre.
   const [cravingId, setCravingId] = useState<CravingId | 'other' | null>(null);
   const [customCraving, setCustomCraving] = useState('');
+  // "Deixe fit": a IA entrega a versão fitness do prato desejado.
+  const [cravingFit, setCravingFit] = useState(false);
 
   // "Usar só o que tenho na despensa" desligado em Configurar IA: abre com o Modo Quase ligado.
   useEffect(() => {
@@ -282,6 +284,7 @@ function GeneratePanel({
         day_start: startOfLocalDayIso(new Date()),
         craving_id: useCraving && cravingId && cravingId !== 'other' ? cravingId : null,
         craving_text: useCraving && cravingId === 'other' && cravingText ? cravingText : null,
+        craving_fit: useCraving && cravingId !== null && cravingFit,
         mode,
         mealprep_days: days,
         macro_target: macroTarget,
@@ -535,9 +538,27 @@ function GeneratePanel({
             </Text>
           </View>
         )}
+        {cravingId !== null && (
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: cravingFit }}
+            accessibilityLabel="Deixe fit"
+            onPress={() => setCravingFit((v) => !v)}
+            className={`flex-row items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${cravingFit ? 'border-mint/50 bg-mint-soft' : 'border-line bg-ink/40'}`}
+          >
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text className={`text-sm font-medium ${cravingFit ? 'text-mint' : 'text-fg'} ${fontSans}`}>Deixe fit</Text>
+              <Text className={`text-xs leading-relaxed text-muted ${fontSans}`}>A IA faz a versão fitness do prato, com trocas mais magras e os macros ajustados.</Text>
+            </View>
+            <View className={`h-6 w-11 justify-center rounded-full px-0.5 ${cravingFit ? 'bg-mint' : 'bg-line'}`}>
+              <View className="h-5 w-5 rounded-full bg-ink" style={{ transform: [{ translateX: cravingFit ? 20 : 0 }] }} />
+            </View>
+          </Pressable>
+        )}
         {cravingName && (
           <Text className={`text-xs leading-relaxed text-muted ${fontSans}`}>
-            A IA vai sugerir só receitas de <Text className="text-mint">{cravingName}</Text> com o que você tem.
+            A IA vai sugerir só receitas de <Text className="text-mint">{cravingName}</Text>
+            {cravingFit ? <Text> em versão fit</Text> : null} com o que você tem.
           </Text>
         )}
       </View>

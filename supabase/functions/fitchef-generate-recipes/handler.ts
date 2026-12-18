@@ -41,6 +41,8 @@ export interface GenerateRequest {
   /** Modo sugestão: desejo pronto (ex.: "massa") ou texto livre (até 60 caracteres). */
   craving_id?: string | null;
   craving_text?: string | null;
+  /** "Deixe fit": versão fitness do prato desejado. */
+  craving_fit?: boolean;
   /** Modo de geração: normal, mealprep, macro, quick ou expiring. */
   mode?: GenerationModeId;
   mealprep_days?: number;

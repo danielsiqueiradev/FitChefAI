@@ -68,6 +68,8 @@ export interface GenerateRecipesParams {
   /** Modo sugestão: desejo pronto (ex.: "massa") ou texto livre. */
   craving_id?: string | null;
   craving_text?: string | null;
+  /** "Deixe fit": versão fitness do prato desejado. */
+  craving_fit?: boolean;
   /** Modo de geração e seus parâmetros. */
   mode?: GenerationModeId;
   mealprep_days?: number;
@@ -155,6 +157,7 @@ export async function generateRecipes(
       day_start: params.day_start ?? null,
       craving_id: params.craving_id ?? null,
       craving_text: params.craving_text ?? null,
+      craving_fit: params.craving_fit ?? false,
       mode: params.mode ?? 'normal',
       ...(params.mode === 'mealprep' ? { mealprep_days: params.mealprep_days } : {}),
       ...(params.mode === 'macro' ? { macro_target: params.macro_target } : {}),

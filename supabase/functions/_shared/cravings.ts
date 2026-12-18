@@ -34,7 +34,13 @@ export const CRAVINGS: CravingPreset[] = [
 
 export const CRAVING_TEXT_MAX = 60;
 
-export type Craving = { kind: 'preset'; id: CravingId; label: string; instruction: string } | { kind: 'custom'; label: string };
+export type Craving = (
+  | { kind: 'preset'; id: CravingId; label: string; instruction: string }
+  | { kind: 'custom'; label: string }
+) & {
+  /** "Deixe fit": pede a versão fitness do prato, com trocas mais saudáveis. */
+  fit?: boolean;
+};
 
 /** Remove quebras de linha, caracteres de controle e aspas triplas; corta em 60 caracteres. */
 export function cleanCravingText(s: string): string {
@@ -51,20 +57,21 @@ export function cleanCravingText(s: string): string {
  * Valida o desejo enviado pelo app. Nada informado: sem desejo (null).
  * Pode vir um desejo pronto (`craving_id`) ou um texto livre (`craving_text`); o pronto tem prioridade.
  */
-export function parseCraving(body: { craving_id?: unknown; craving_text?: unknown }):
+export function parseCraving(body: { craving_id?: unknown; craving_text?: unknown; craving_fit?: unknown }):
   | { ok: true; value: Craving | null }
   | { ok: false; error: string } {
-  const { craving_id: id, craving_text: text } = body;
+  const { craving_id: id, craving_text: text, craving_fit: fitRaw } = body;
+  const fit = fitRaw === true;
   if (id !== undefined && id !== null && id !== '') {
     const preset = CRAVINGS.find((c) => c.id === id);
     if (!preset) return { ok: false, error: 'craving_id inválido' };
-    return { ok: true, value: { kind: 'preset', id: preset.id, label: preset.label, instruction: preset.instruction } };
+    return { ok: true, value: { kind: 'preset', id: preset.id, label: preset.label, instruction: preset.instruction, fit } };
   }
   if (text !== undefined && text !== null && text !== '') {
     if (typeof text !== 'string') return { ok: false, error: 'craving_text deve ser texto' };
     if (text.length > 200) return { ok: false, error: `craving_text: até ${CRAVING_TEXT_MAX} caracteres` };
     const cleaned = cleanCravingText(text);
-    return { ok: true, value: cleaned ? { kind: 'custom', label: cleaned } : null };
+    return { ok: true, value: cleaned ? { kind: 'custom', label: cleaned, fit } : null };
   }
   return { ok: true, value: null };
 }
@@ -73,11 +80,18 @@ export function parseCraving(body: { craving_id?: unknown; craving_text?: unknow
 export function cravingRules(c: Craving | null): string[] {
   if (!c) return [];
   const what = c.kind === 'preset' ? c.instruction : 'o prato descrito em "Desejo do usuário"';
-  return [
+  const rules = [
     `MODO SUGESTÃO: o usuário quer comer ${what}. TODAS as receitas devem ser desse tipo, variando técnica e ingredientes.`,
     'Se a despensa não tiver o ingrediente central desse tipo de prato (ex.: macarrão para uma massa), não invente: gere menos receitas ou adapte com o que existe (ex.: "massa" de abobrinha), deixando isso claro em "priority_reason".',
     'Em "priority_reason", explique em uma frase como a receita atende ao desejo do usuário.',
   ];
+  if (c.fit) {
+    rules.push(
+      'VERSÃO FIT: entregue uma versão fitness desse prato, mais magra e alinhada aos macros. Faça trocas saudáveis (ex.: massa integral ou de legumes, assar/airfryer no lugar de fritar, proteína magra, iogurte ou requeijão light no lugar de creme, menos açúcar e gordura), sem perder a cara do prato original.',
+      'Em "priority_reason", cite em uma frase as principais trocas que deixaram o prato fit em relação à versão tradicional.',
+    );
+  }
+  return rules;
 }
 
 /** Trecho do prompt do usuário com o desejo. */
